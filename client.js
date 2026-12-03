@@ -2480,18 +2480,16 @@ aiReviewing
 .ps-ai-band {
   display: flex;
   justify-content: center;
-  padding: 14px var(--ps-pad) 12px;
+  align-items: center;
+  padding: 18px var(--ps-pad);
 }
 .ps-ai-reviewing {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 9px 20px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ps-accent) 45%, transparent);
-  background: color-mix(in srgb, var(--ps-accent) 8%, transparent);
   color: var(--ps-accent);
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 .ps-ai-reviewing .ps-ai-spinner { width: 14px; height: 14px; border-width: 2px; }
