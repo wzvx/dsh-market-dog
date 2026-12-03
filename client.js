@@ -1429,7 +1429,7 @@ window.__ModuleLoader__.load({
           })),
         )
       } else if (phase === 'loading' || aiReviewing) {
-        content = h('div', null,
+        content = h('div', { className: aiReviewing ? 'ps-loading-wrap' : null },
 aiReviewing
             ? h('div', { className: 'ps-ai-band', role: 'status' },
               h('span', { className: 'ps-ai-reviewing' },
@@ -2477,11 +2477,17 @@ aiReviewing
   letter-spacing: 0.01em;
   color: var(--ps-ink-3);
 }
+.ps-loading-wrap {
+  position: relative;
+}
 .ps-ai-band {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 18px var(--ps-pad);
+  padding: 0;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .ps-ai-reviewing {
   display: inline-flex;
@@ -2490,7 +2496,6 @@ aiReviewing
   gap: 10px;
   color: var(--ps-accent);
   font-size: 15px;
-  font-weight: 600;
 }
 .ps-ai-reviewing .ps-ai-spinner { width: 14px; height: 14px; border-width: 2px; }
 .ps-error-retry {
