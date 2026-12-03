@@ -1430,7 +1430,14 @@ window.__ModuleLoader__.load({
         )
       } else if (phase === 'loading' || aiReviewing) {
         content = h('div', null,
-          h('p', { className: 'ps-loading-hint' }, aiReviewing ? t('ai.loading') : t('results.loadingHint')),
+aiReviewing
+            ? h('div', { className: 'ps-ai-band', role: 'status' },
+              h('span', { className: 'ps-ai-reviewing' },
+                h('span', { className: 'ps-ai-spinner', 'aria-hidden': 'true' }),
+                h('span', null, t('ai.loading')),
+              ),
+            )
+            : h('p', { className: 'ps-loading-hint' }, t('results.loadingHint')),
           h(SkeletonRows, { count: SKELETON_ROWS }),
         )
       } else if (phase === 'done') {
@@ -2470,6 +2477,24 @@ window.__ModuleLoader__.load({
   letter-spacing: 0.01em;
   color: var(--ps-ink-3);
 }
+.ps-ai-band {
+  display: flex;
+  justify-content: center;
+  padding: 14px var(--ps-pad) 12px;
+}
+.ps-ai-reviewing {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ps-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ps-accent) 8%, transparent);
+  color: var(--ps-accent);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ps-ai-reviewing .ps-ai-spinner { width: 14px; height: 14px; border-width: 2px; }
 .ps-error-retry {
   flex: 0 0 auto;
   border: 1px solid currentColor;
