@@ -2486,7 +2486,11 @@ aiReviewing
   align-items: center;
   padding: 0;
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(100vh - 200px);
+  min-height: 260px;
   pointer-events: none;
 }
 .ps-ai-reviewing {
