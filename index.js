@@ -11,7 +11,7 @@ import { REFINE_CANDIDATES, refineSearch } from './lib/refine.js'
 export const name = 'dsh-market-dog'
 export const inject = ['webServer']
 
-const VERSION = '0.5.0'
+const VERSION = '0.5.1'
 const DEFAULT_CATALOG_URL = 'https://awesome-dsh-plugin.com/plugins.json'
 const PREFIX = '/market-dog/api/'
 const ASSET_PREFIX = '/market-dog/assets/'
