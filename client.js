@@ -57,10 +57,9 @@ window.__ModuleLoader__.load({
       'sort.relevance': 'Relevance',
       'sort.downloads': 'Downloads',
       'ai.toggle': 'AI refine',
-      'ai.toggleTitle': 'Ask the default model to review this result list and highlight the best fits. Uses your model; the local search itself never depends on it.',
+      'ai.toggleTitle': 'Ask the default model to review this list: on the relevance tab its picks move to the top; downloads order stays untouched. Uses your model; the local search itself never depends on it.',
       'ai.loading': 'AI reviewing…',
       'ai.badge': 'AI',
-      'ai.note': 'Highlights only — the list itself is the local search result.',
       'ai.fallback': 'Popular',
       'ai.fallbackTitle': 'Few dictionary terms matched; this popular plugin was added to round out the list.',
       'filters.title': 'Filters',
@@ -136,10 +135,9 @@ window.__ModuleLoader__.load({
       'sort.relevance': '相关度',
       'sort.downloads': '下载量',
       'ai.toggle': 'AI 精排',
-      'ai.toggleTitle': '让默认模型复核这份结果并高亮最合适的几个；会消耗 token，本地检索本身不依赖它。',
+      'ai.toggleTitle': '让默认模型复核这份结果：相关度排序下最合适的会被置顶，下载量排序保持原样。会消耗 token，本地检索本身不依赖它。',
       'ai.loading': 'AI 复核中…',
       'ai.badge': 'AI',
-      'ai.note': '仅高亮——列表本身仍是本地检索结果。',
       'ai.fallback': '热门',
       'ai.fallbackTitle': '这句话很少命中概念词典，按热度补进列表。',
       'filters.title': '筛选',
@@ -613,7 +611,7 @@ window.__ModuleLoader__.load({
             entry.deprecated === true ? h('span', { className: 'ps-flag' }, t('card.deprecated')) : null,
             isAuthorPlugin(entry) ? h('span', { className: 'ps-author', title: t('card.authorTitle') }, t('card.author')) : null,
             entry.popularFallback === true ? h('span', { className: 'ps-flag ps-flag-popular', title: t('ai.fallbackTitle') }, t('ai.fallback')) : null,
-            aiPick !== undefined ? h('span', { className: 'ps-ai-pick', title: aiPick.why === '' ? t('ai.badge') : aiPick.why }, `AI·${aiPick.rank}`) : null,
+            aiPick !== undefined ? h('span', { className: 'ps-ai-pick', title: aiPick.why === '' ? t('ai.badge') : aiPick.why }, t('ai.badge')) : null,
           ),
           h('p', { className: 'ps-row-desc', title: description }, description),
           h('div', { className: 'ps-row-meta' }, meta),
@@ -1140,6 +1138,15 @@ window.__ModuleLoader__.load({
           aiPickMap.set(pick.name, { why: typeof pick.why === 'string' ? pick.why : '', rank: position + 1 })
         }
       })
+      /* AI picks float to the top of the relevance list; downloads keeps the raw order. */
+      const displayEntries = (() => {
+        if (sort !== 'relevance' || aiState === null || aiState.status !== 'done' || aiPickMap.size === 0) return entries
+        const picked = []
+        const rest = []
+        entries.forEach((entry) => (aiPickMap.has(entry.name) ? picked : rest).push(entry))
+        picked.sort((a, b) => aiPickMap.get(a.name).rank - aiPickMap.get(b.name).rank)
+        return picked.concat(rest)
+      })()
 
       const metaText = meta === null
         ? t('meta.loading')
@@ -1292,14 +1299,6 @@ window.__ModuleLoader__.load({
           )
         } else if (aiState.status === 'note') {
           aiNote = h('div', { className: 'ps-ai-line ps-ai-line-note' }, aiState.message)
-        } else if (aiState.status === 'done' && (aiPicks.length > 0 || (typeof aiState.intro === 'string' && aiState.intro !== ''))) {
-          aiNote = h('div', { className: 'ps-ai-line', title: t('ai.note') },
-            h('span', { className: 'ps-ai-badge' }, t('ai.badge')),
-            typeof aiState.intro === 'string' && aiState.intro !== '' ? h('span', { className: 'ps-ai-intro' }, aiState.intro) : null,
-            aiPicks.length > 0
-              ? h('span', { className: 'ps-ai-names' }, aiPicks.map((pick) => pick.name).join(' · '))
-              : null,
-          )
         }
       }
 
@@ -1332,6 +1331,13 @@ window.__ModuleLoader__.load({
               ? h('span', { className: 'ps-term' }, `+${keywordLabels.length - keywordShown.length}`)
               : null,
           ),
+        h('button', {
+          className: `ps-ai-toggle${aiOn ? ' is-on' : ''}`,
+          type: 'button',
+          onClick: toggleAi,
+          'aria-pressed': aiOn ? 'true' : 'false',
+          title: t('ai.toggleTitle'),
+        }, t('ai.toggle')),
         h('div', { className: 'ps-sort', role: 'group', 'aria-label': t('sort.label') },
           h('button', {
             className: `ps-sort-btn${sort === 'relevance' ? ' is-on' : ''}`,
@@ -1344,13 +1350,6 @@ window.__ModuleLoader__.load({
             onClick: () => changeSort('downloads'),
           }, t('sort.downloads')),
         ),
-        h('button', {
-          className: `ps-ai-toggle${aiOn ? ' is-on' : ''}`,
-          type: 'button',
-          onClick: toggleAi,
-          'aria-pressed': aiOn ? 'true' : 'false',
-          title: t('ai.toggleTitle'),
-        }, t('ai.toggle')),
       )
 
       const errorBox = error === null || phase !== 'error'
@@ -1393,7 +1392,7 @@ window.__ModuleLoader__.load({
         )
       } else if (entries.length > 0) {
         content = h('ul', { className: 'ps-list' },
-          entries.map((entry, index) => h(ResultRow, {
+          displayEntries.map((entry, index) => h(ResultRow, {
             key: entryKey(entry),
             entry,
             index,
@@ -2145,11 +2144,10 @@ window.__ModuleLoader__.load({
 .ps-flag-popular { color: var(--ps-ink-3); }
 .ps-ai-pick {
   flex: 0 0 auto;
-  font-family: var(--ps-mono);
   font-size: 10px;
   letter-spacing: 0.04em;
-  color: var(--ps-accent);
-  border: 1px solid color-mix(in srgb, var(--ps-accent) 45%, transparent);
+  color: color-mix(in oklab, var(--ps-accent) 62%, var(--ps-ink));
+  border: 1px solid currentColor;
   border-radius: 999px;
   padding: 0 6px;
   white-space: nowrap;
@@ -2181,18 +2179,6 @@ window.__ModuleLoader__.load({
   min-width: 0;
 }
 .ps-ai-line-note { color: var(--ps-warn); }
-.ps-ai-badge {
-  flex: 0 0 auto;
-  font-family: var(--ps-mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--ps-accent);
-  border: 1px solid var(--ps-accent);
-  border-radius: 999px;
-  padding: 0 6px;
-}
-.ps-ai-intro { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ps-ai-names { flex: 0 0 auto; font-family: var(--ps-mono); font-size: 11px; color: var(--ps-ink-3); }
 .ps-ai-spinner {
   width: 9px;
   height: 9px;
