@@ -26,6 +26,7 @@ window.__ModuleLoader__.load({
     const STORAGE_DESCRIPTION = 'market-dog:description'
     const STORAGE_SORT = 'market-dog:sort'
     const STORAGE_FILTERS = 'market-dog:filters'
+    const STORAGE_AI = 'market-dog:ai'
     const STORAGE_RAIL_WIDTH = 'market-dog:rail-width'
     const STORAGE_RAIL_COLLAPSED = 'market-dog:rail-collapsed'
     const LIMIT = 80
@@ -55,6 +56,13 @@ window.__ModuleLoader__.load({
       'sort.label': 'Sort',
       'sort.relevance': 'Relevance',
       'sort.downloads': 'Downloads',
+      'ai.toggle': 'AI refine',
+      'ai.toggleTitle': 'Ask the default model to review this result list and highlight the best fits. Uses your model; the local search itself never depends on it.',
+      'ai.loading': 'AI reviewing…',
+      'ai.badge': 'AI',
+      'ai.note': 'Highlights only — the list itself is the local search result.',
+      'ai.fallback': 'Popular',
+      'ai.fallbackTitle': 'Few dictionary terms matched; this popular plugin was added to round out the list.',
       'filters.title': 'Filters',
       'filters.reset': 'Reset',
       'filters.show': 'Filters',
@@ -127,6 +135,13 @@ window.__ModuleLoader__.load({
       'sort.label': '排序',
       'sort.relevance': '相关度',
       'sort.downloads': '下载量',
+      'ai.toggle': 'AI 精排',
+      'ai.toggleTitle': '让默认模型复核这份结果并高亮最合适的几个；会消耗 token，本地检索本身不依赖它。',
+      'ai.loading': 'AI 复核中…',
+      'ai.badge': 'AI',
+      'ai.note': '仅高亮——列表本身仍是本地检索结果。',
+      'ai.fallback': '热门',
+      'ai.fallbackTitle': '这句话很少命中概念词典，按热度补进列表。',
       'filters.title': '筛选',
       'filters.reset': '重置',
       'filters.show': '筛选',
@@ -223,6 +238,11 @@ window.__ModuleLoader__.load({
     function clampRailWidth(value) {
       const width = Number.isFinite(value) ? Math.round(value) : RAIL_DEFAULT_WIDTH
       return Math.min(RAIL_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, width))
+    }
+
+    /** AI refine opt-in, persisted; default off because it costs tokens. */
+    function readAiOn() {
+      return readStored(STORAGE_AI, '0') === '1'
     }
 
     function readFilters() {
@@ -555,7 +575,7 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     function ResultRow(props) {
-      const { entry, index, lang, selected, copied, t, onSelect, onCopy, installState, onInstall, onPreview } = props
+      const { entry, index, lang, selected, copied, t, onSelect, onCopy, installState, onInstall, onPreview, aiPick } = props
       const key = entryKey(entry)
       const installInfo = installState !== null && typeof installState === 'object' ? installState : null
       const installStatus = installInfo !== null && typeof installInfo.status === 'string' ? installInfo.status : 'idle'
@@ -576,7 +596,7 @@ window.__ModuleLoader__.load({
         meta.push(h('span', { className: 'ps-cat', key: 'cat' }, categoryLabel))
       }
       return h('li', {
-        className: `ps-row${selected ? ' is-selected' : ''}`,
+        className: `ps-row${selected ? ' is-selected' : ''}${aiPick !== undefined ? ' is-ai' : ''}`,
         onClick: () => onSelect(key),
         'data-key': key,
       },
@@ -592,6 +612,8 @@ window.__ModuleLoader__.load({
             }, entry.name),
             entry.deprecated === true ? h('span', { className: 'ps-flag' }, t('card.deprecated')) : null,
             isAuthorPlugin(entry) ? h('span', { className: 'ps-author', title: t('card.authorTitle') }, t('card.author')) : null,
+            entry.popularFallback === true ? h('span', { className: 'ps-flag ps-flag-popular', title: t('ai.fallbackTitle') }, t('ai.fallback')) : null,
+            aiPick !== undefined ? h('span', { className: 'ps-ai-pick', title: aiPick.why === '' ? t('ai.badge') : aiPick.why }, `AI·${aiPick.rank}`) : null,
           ),
           h('p', { className: 'ps-row-desc', title: description }, description),
           h('div', { className: 'ps-row-meta' }, meta),
@@ -746,6 +768,9 @@ window.__ModuleLoader__.load({
       const copyTimer = useRef(null)
       const lastRun = useRef({ text: '', sort: 'relevance', filters: { ...EMPTY_FILTERS, capabilities: [] } })
       const booted = useRef(false)
+      const [aiOn, setAiOn] = useState(readAiOn)
+      const [aiState, setAiState] = useState(null)
+      const aiSeq = useRef(0)
       const catalogSnapshot = useSyncExternalStore(subscribeCatalogJob, getCatalogJob)
       const jobSeqSeen = useRef(catalogSnapshot.seq)
 
@@ -765,6 +790,8 @@ window.__ModuleLoader__.load({
           setPhase('idle')
           setResults(null)
           setError(null)
+          aiSeq.current += 1
+          setAiState(null)
           setRefreshing(false)
           return
         }
@@ -797,9 +824,45 @@ window.__ModuleLoader__.load({
           setRefreshing(false)
           writeStored(STORAGE_DESCRIPTION, nextText)
           writeStored(STORAGE_FILTERS, JSON.stringify(nextFilters))
+          aiSeq.current += 1
+          setAiState(null)
+          if (aiOn && Array.isArray(result.entries) && result.entries.length > 0) {
+            const round = aiSeq.current
+            const aiEntries = result.entries.filter((entry) => entry.popularFallback !== true)
+            if (aiEntries.length > 0) {
+              setAiState({ status: 'loading' })
+              fetchApi('refine', {
+                description: nextText,
+                filters: {
+                  category: nextFilters.category,
+                  capabilities: [],
+                  updatedWithin: nextFilters.updatedWithin,
+                  starsMin: nextFilters.starsMin,
+                },
+              }, lang, controller.signal).then((refined) => {
+                if (round !== aiSeq.current) return
+                setAiState({
+                  status: 'done',
+                  intro: typeof refined?.intro === 'string' ? refined.intro : '',
+                  picks: Array.isArray(refined?.picks) ? refined.picks : [],
+                  model: typeof refined?.model === 'string' ? refined.model : '',
+                })
+              }).catch((aiFailure) => {
+                if (round !== aiSeq.current) return
+                const code = aiFailure?.code
+                if (code === 'ai-unavailable' || code === 'ai-failed') {
+                  setAiState({ status: 'note', message: typeof aiFailure.message === 'string' ? aiFailure.message : String(code) })
+                } else {
+                  setAiState(null)
+                }
+              })
+            }
+          }
         }).catch((failure) => {
           if (sequence !== searchSeq.current) return
           if (failure?.name === 'AbortError') return
+          aiSeq.current += 1
+          setAiState(null)
           setError({
             message: failure instanceof Error ? failure.message : String(failure),
             detail: typeof failure?.detail === 'string' ? failure.detail : '',
@@ -807,7 +870,7 @@ window.__ModuleLoader__.load({
           setPhase('error')
           setRefreshing(false)
         })
-      }, [text, sort, filters, lang])
+      }, [text, sort, filters, lang, aiOn])
 
       /* catalog meta once per language */
       useEffect(() => {
@@ -935,6 +998,8 @@ window.__ModuleLoader__.load({
         setError(null)
         setPhase('idle')
         setResults(null)
+        aiSeq.current += 1
+        setAiState(null)
         setRefreshing(false)
         lastRun.current = { text: '', sort, filters, browse: false }
         writeStored(STORAGE_DESCRIPTION, '')
@@ -943,6 +1008,20 @@ window.__ModuleLoader__.load({
       const pickExample = (example) => {
         setText(example)
         runSearch({ text: example })
+      }
+
+      const toggleAi = () => {
+        const next = !aiOn
+        setAiOn(next)
+        writeStored(STORAGE_AI, next ? '1' : '0')
+        if (!next) {
+          aiSeq.current += 1
+          setAiState(null)
+          return
+        }
+        // Switching on with a finished search on screen: rerun once so the
+        // refine rides on the exact list the user is looking at.
+        if (phase === 'done' && lastRun.current.text.trim() !== '') runSearch({ ...lastRun.current })
       }
 
       const changeSort = (next) => {
@@ -1054,6 +1133,13 @@ window.__ModuleLoader__.load({
       const activeFilterCount = (filters.category === '' ? 0 : 1)
         + (filters.updatedWithin > 0 ? 1 : 0)
         + (filters.starsMin > 0 ? 1 : 0)
+      const aiPicks = aiState !== null && Array.isArray(aiState.picks) ? aiState.picks : []
+      const aiPickMap = new Map()
+      aiPicks.forEach((pick, position) => {
+        if (typeof pick?.name === 'string' && pick.name !== '' && !aiPickMap.has(pick.name)) {
+          aiPickMap.set(pick.name, { why: typeof pick.why === 'string' ? pick.why : '', rank: position + 1 })
+        }
+      })
 
       const metaText = meta === null
         ? t('meta.loading')
@@ -1197,6 +1283,26 @@ window.__ModuleLoader__.load({
         ? `${t('filters.show')}${activeFilterCount > 0 ? ` ${activeFilterCount}` : ''}`
         : t('filters.hide')
 
+      let aiNote = null
+      if (aiOn && phase === 'done' && aiState !== null) {
+        if (aiState.status === 'loading') {
+          aiNote = h('div', { className: 'ps-ai-line', role: 'status' },
+            h('span', { className: 'ps-ai-spinner', 'aria-hidden': 'true' }),
+            h('span', null, t('ai.loading')),
+          )
+        } else if (aiState.status === 'note') {
+          aiNote = h('div', { className: 'ps-ai-line ps-ai-line-note' }, aiState.message)
+        } else if (aiState.status === 'done' && (aiPicks.length > 0 || (typeof aiState.intro === 'string' && aiState.intro !== ''))) {
+          aiNote = h('div', { className: 'ps-ai-line', title: t('ai.note') },
+            h('span', { className: 'ps-ai-badge' }, t('ai.badge')),
+            typeof aiState.intro === 'string' && aiState.intro !== '' ? h('span', { className: 'ps-ai-intro' }, aiState.intro) : null,
+            aiPicks.length > 0
+              ? h('span', { className: 'ps-ai-names' }, aiPicks.map((pick) => pick.name).join(' · '))
+              : null,
+          )
+        }
+      }
+
       const toolbar = h('div', { className: 'ps-toolbar' },
         h('button', {
           className: 'ps-rail-toggle',
@@ -1238,6 +1344,13 @@ window.__ModuleLoader__.load({
             onClick: () => changeSort('downloads'),
           }, t('sort.downloads')),
         ),
+        h('button', {
+          className: `ps-ai-toggle${aiOn ? ' is-on' : ''}`,
+          type: 'button',
+          onClick: toggleAi,
+          'aria-pressed': aiOn ? 'true' : 'false',
+          title: t('ai.toggleTitle'),
+        }, t('ai.toggle')),
       )
 
       const errorBox = error === null || phase !== 'error'
@@ -1297,6 +1410,7 @@ window.__ModuleLoader__.load({
             onCopy: copyInstall,
             onInstall: installPlugin,
             onPreview: openPreview,
+            aiPick: aiPickMap.get(entry.name),
           })),
         )
       } else if (phase === 'loading') {
@@ -1388,6 +1502,7 @@ window.__ModuleLoader__.load({
             h('main', { className: `ps-results${busy ? ' is-busy' : ''}`, onScroll: flashScroll },
               errorBox,
               toolbar,
+              aiNote,
               showColumns ? h(ColumnHeader, { t }) : null,
               content,
             ),
@@ -2027,6 +2142,67 @@ window.__ModuleLoader__.load({
   border-radius: 999px;
   padding: 0 6px;
 }
+.ps-flag-popular { color: var(--ps-ink-3); }
+.ps-ai-pick {
+  flex: 0 0 auto;
+  font-family: var(--ps-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ps-accent);
+  border: 1px solid color-mix(in srgb, var(--ps-accent) 45%, transparent);
+  border-radius: 999px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.ps-row.is-ai .ps-rank { color: var(--ps-accent); }
+.ps-ai-toggle {
+  font-family: var(--ps-mono);
+  font-size: 10.8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ps-ink-3);
+  background: transparent;
+  border: 1px solid var(--ps-hairline-strong);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ps-ai-toggle:hover { color: var(--ps-accent); border-color: color-mix(in srgb, var(--ps-accent) 55%, var(--ps-hairline-strong)); }
+.ps-ai-toggle.is-on { color: var(--ps-accent); border-color: var(--ps-accent); }
+.ps-ai-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 var(--ps-pad) 10px;
+  margin-top: -10px;
+  font-size: 12px;
+  color: var(--ps-ink-2);
+  min-width: 0;
+}
+.ps-ai-line-note { color: var(--ps-warn); }
+.ps-ai-badge {
+  flex: 0 0 auto;
+  font-family: var(--ps-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ps-accent);
+  border: 1px solid var(--ps-accent);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.ps-ai-intro { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-ai-names { flex: 0 0 auto; font-family: var(--ps-mono); font-size: 11px; color: var(--ps-ink-3); }
+.ps-ai-spinner {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ps-accent);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: ps-ai-spin 0.9s linear infinite;
+  align-self: center;
+}
+@keyframes ps-ai-spin { to { transform: rotate(360deg); } }
 .ps-row-desc {
   margin: 0;
   font-size: 13.5px;

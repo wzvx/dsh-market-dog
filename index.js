@@ -6,11 +6,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { searchCatalog } from './lib/search.js'
+import { REFINE_CANDIDATES, refineSearch } from './lib/refine.js'
 
 export const name = 'dsh-market-dog'
 export const inject = ['webServer']
 
-const VERSION = '0.4.6'
+const VERSION = '0.5.0'
 const DEFAULT_CATALOG_URL = 'https://awesome-dsh-plugin.com/plugins.json'
 const PREFIX = '/market-dog/api/'
 const ASSET_PREFIX = '/market-dog/assets/'
@@ -26,9 +27,11 @@ const CATALOG_RETRIES = 2
 const MAX_CATALOG_BYTES = 64 * 1024 * 1024
 const CACHE_FORMAT = 1
 const MAX_DESCRIPTION = 2000
+/* Panel bodies are a few hundred bytes; the cap only rejects absurd clients. */
+const MAX_BODY_BYTES = 64 * 1024
 const MAX_LIMIT = 200
 const DEFAULT_LIMIT = 60
-const STATUS = { 'invalid-input': 400, 'not-found': 404, 'io-error': 500, 'install-unavailable': 501, 'source-unavailable': 502 }
+const STATUS = { 'invalid-input': 400, 'not-found': 404, 'ai-unavailable': 409, 'io-error': 500, 'install-unavailable': 501, 'source-unavailable': 502, 'ai-failed': 502 }
 
 const MESSAGES = {
   zh: {
@@ -42,6 +45,8 @@ const MESSAGES = {
     'unknown-plugin': '目录里没有这个插件。',
     'install-unavailable': '当前环境不支持直接安装——展开该行复制命令即可。',
     'install-failed': '安装没有完成。',
+    'ai-unavailable': '还没有可用的模型——AI 精排需要 DSH 里已配置的默认模型。',
+    'ai-failed': 'AI 这次没有给出可用的排序，结果仍按本地顺序展示。',
     'forbidden': '请求来源不受信任。',
     internal: 'Market Dog 处理请求失败。',
   },
@@ -56,6 +61,8 @@ const MESSAGES = {
     'unknown-plugin': 'That plugin is not in the catalog.',
     'install-unavailable': 'Direct install is not available here — expand the row and copy the command.',
     'install-failed': 'The install did not finish.',
+    'ai-unavailable': 'No model is configured in DSH yet — AI refine needs the default model.',
+    'ai-failed': 'The model did not return a usable ranking — the local order stands.',
     forbidden: 'Untrusted request origin.',
     internal: 'Market Dog failed to handle the request.',
   },
@@ -86,7 +93,12 @@ function sendJson(res, status, body, extraHeaders) {
 /** Body is JSON; an empty body and malformed JSON both count as {}. */
 async function readJson(req) {
   const chunks = []
-  for await (const chunk of req) chunks.push(chunk)
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY_BYTES) throw new ScoutError('invalid-input', 'request body too large')
+    chunks.push(chunk)
+  }
   if (chunks.length === 0) return {}
   try {
     const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -427,6 +439,43 @@ async function runSearch(body, config, lang) {
   }
 }
 
+/**
+ * Optional refine layer: let the user's default model highlight the best of
+ * the local hits. A model hiccup never breaks the search: ai-unavailable
+ * (nothing configured) and ai-failed (unusable reply) surface as ordinary
+ * error statuses the panel renders as a small note, local order intact.
+ */
+async function runRefine(body, config, lang, ctx) {
+  let description = typeof body.description === 'string' ? body.description.trim() : ''
+  if (description === '') throw new ScoutError('invalid-input', messageFor(lang, 'invalid-description'))
+  if (description.length > MAX_DESCRIPTION) description = description.slice(0, MAX_DESCRIPTION)
+  const refresh = body.refresh === true
+  const catalog = await fetchCatalog(config.catalogUrl, { refresh, cachePath: config.cachePath, logger: config.logger })
+  const result = searchCatalog(catalog.plugins, description, {
+    lang,
+    limit: REFINE_CANDIDATES,
+    category: typeof body.category === 'string' ? body.category : '',
+    filters: body.filters,
+    sort: 'relevance',
+    categories: catalog.categories,
+  })
+  // Popular-fallback padding is not evidence of fit: the model only sees real hits.
+  const entries = result.entries.filter((entry) => entry.popularFallback !== true)
+  if (entries.length === 0) return { intro: '', picks: [], model: null, candidates: 0 }
+  let llm
+  let selection
+  try {
+    llm = ctx.get('llm')
+    selection = ctx.get('agentDefaultModel')?.currentSelection()
+  } catch {
+    // Half-mounted ctx or a missing service: same as having no model at all.
+    llm = undefined
+    selection = undefined
+  }
+  const refined = await refineSearch({ llm, selection, query: description, lang, entries })
+  return { ...refined, candidates: entries.length }
+}
+
 function installSpecOf(entry) {
   const install = typeof entry?.install === 'string' ? entry.install.trim() : ''
   const match = /(?:^|\s)add\s+(\S+)\s*$/u.exec(install)
@@ -584,24 +633,26 @@ export function apply(ctx, config = {}) {
         }
         const pathname = new URL(req.url ?? '/', 'http://dsh.internal').pathname
         const action = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : ''
-        if (action !== 'search' && action !== 'meta' && action !== 'install' && action !== 'installed' && action !== 'refresh-status') {
+        if (action !== 'search' && action !== 'refine' && action !== 'meta' && action !== 'install' && action !== 'installed' && action !== 'refresh-status') {
           sendJson(res, 404, { ok: false, error: { code: 'not-found', message: messageFor(lang, 'unknown-action') } })
           return
         }
         const body = await readJson(req)
         const result = action === 'search'
           ? await runSearch(body, settings, lang)
-          : action === 'meta'
-            ? await runMeta(body, settings, lang)
-            : action === 'refresh-status'
-              ? runRefreshStatus(lang)
-              : action === 'installed'
-              ? await runInstalled(body, settings, lang, ctx)
-              : await runInstall(body, settings, lang, ctx)
+          : action === 'refine'
+            ? await runRefine(body, settings, lang, ctx)
+            : action === 'meta'
+              ? await runMeta(body, settings, lang)
+              : action === 'refresh-status'
+                ? runRefreshStatus(lang)
+                : action === 'installed'
+                  ? await runInstalled(body, settings, lang, ctx)
+                  : await runInstall(body, settings, lang, ctx)
         sendJson(res, 200, { ok: true, result })
       } catch (err) {
         const code = typeof err?.code === 'string' && err.code !== '' ? err.code : 'internal'
-        const localize = code === 'source-unavailable' || code === 'catalog-invalid'
+        const localize = code === 'source-unavailable' || code === 'catalog-invalid' || code === 'ai-unavailable' || code === 'ai-failed'
         const message = localize
           ? messageFor(lang, code)
           : (err instanceof ScoutError ? err.message : messageFor(lang, 'internal'))
