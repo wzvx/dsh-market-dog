@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- 空态「试试这些」新增示例「速览总结开源项目的插件」（命中 dsh-deepwiki）；「插件发布流程校验工具」措辞调整为「发布门禁体检」/ "publish flow gate check"，让 dsh-publish-gate 稳定排前列。
+- 空态「试试这些」新增示例「速览总结开源项目的插件」/ "brief summary of an open-source project wiki"（实测命中 dsh-deepwiki 第 1）。
 
 - 工具栏布局：「AI 精排」开关与「相关度/下载量」排序组收进同一个右对齐簇（`.ps-actions`），未搜索与已搜索两种状态下位置保持一致。
 
