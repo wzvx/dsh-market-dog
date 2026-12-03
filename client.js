@@ -769,6 +769,7 @@ window.__ModuleLoader__.load({
       const lastRun = useRef({ text: '', sort: 'relevance', filters: { ...EMPTY_FILTERS, capabilities: [] } })
       const booted = useRef(false)
       const [aiOn, setAiOn] = useState(readAiOn)
+      const aiOnRef = useRef(aiOn)
       const [aiState, setAiState] = useState(null)
       const aiSeq = useRef(0)
       const catalogSnapshot = useSyncExternalStore(subscribeCatalogJob, getCatalogJob)
@@ -826,7 +827,7 @@ window.__ModuleLoader__.load({
           writeStored(STORAGE_FILTERS, JSON.stringify(nextFilters))
           aiSeq.current += 1
           setAiState(null)
-          if (aiOn && Array.isArray(result.entries) && result.entries.length > 0) {
+          if (aiOnRef.current && nextSort === 'relevance' && Array.isArray(result.entries) && result.entries.length > 0) {
             const round = aiSeq.current
             const aiEntries = result.entries.filter((entry) => entry.popularFallback !== true)
             if (aiEntries.length > 0) {
@@ -870,7 +871,7 @@ window.__ModuleLoader__.load({
           setPhase('error')
           setRefreshing(false)
         })
-      }, [text, sort, filters, lang, aiOn])
+      }, [text, sort, filters, lang])
 
       /* catalog meta once per language */
       useEffect(() => {
@@ -1013,15 +1014,22 @@ window.__ModuleLoader__.load({
       const toggleAi = () => {
         const next = !aiOn
         setAiOn(next)
+        aiOnRef.current = next
         writeStored(STORAGE_AI, next ? '1' : '0')
         if (!next) {
           aiSeq.current += 1
           setAiState(null)
           return
         }
-        // Switching on with a finished search on screen: rerun once so the
-        // refine rides on the exact list the user is looking at.
-        if (phase === 'done' && lastRun.current.text.trim() !== '') runSearch({ ...lastRun.current })
+        // Switching on with a finished relevance search on screen: gate the stale
+        // order behind the skeleton and rerun right away, so the picks ride on the
+        // exact list the user is looking at. The dispatch in runSearch consults
+        // aiOnRef, not its captured aiOn, so this very click does refine.
+        if (phase === 'done' && sort === 'relevance' && lastRun.current.text.trim() !== '') {
+          aiSeq.current += 1
+          setAiState({ status: 'loading' })
+          runSearch({ ...lastRun.current })
+        }
       }
 
       const changeSort = (next) => {
