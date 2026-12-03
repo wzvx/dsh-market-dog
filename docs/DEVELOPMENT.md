@@ -2,7 +2,7 @@
 
 > 给下一个开发 session 的「项目记忆」。发版或收工时更新；新 session 开场先读这份文档，
 > 再读 `CHANGELOG.md` 与 `git log --oneline -10`。
-> 最后更新：2026-12-03（**0.5.0 已提交 main，未发布**：可选 AI 精排层（默认关；相关度排序下入选置顶+复核期间列表压住一次性出现、`AI` 徽标仿 My work、开关在排序组左侧，intro 行按用户反馈移除）+ 召回补丁 + readJson 64KB 上限 + 仓库内测试（`npm test` 36/36）。实机截图已验证徽标/热门/开关正常。待办：发版（npm + 市场条目 version 同步）。注意：link 安装跟随工作区 checkout——切分支=换版本，Host 半边改动需重启 DSH，纯 client.js 改动只需刷新页面。
+> 最后更新：2026-12-03（**0.5.0 已发布**：GitHub tag `v0.5.0`=`5412b6c` + npm `dsh-market-dog@0.5.0`，tarball shasum `1f57d10bb79e86894cd9539ae20c3f3233aa3e41` 与本地一致；市场条目无 version 字段、站点随 npm 自动同步，无需 PR。本版本内容：可选 AI 精排层（默认关；相关度排序下入选置顶+复核期间列表压住一次性出现、`AI` 徽标仿 My work、开关在排序组左侧，intro 行按用户反馈移除）+ 召回补丁 + readJson 64KB 上限 + 仓库内测试（`npm test` 36/36）。实机截图已验证徽标/热门/开关正常。注意：link 安装跟随工作区 checkout——切分支=换版本，Host 半边改动需重启 DSH，纯 client.js 改动只需刷新页面。
 >
 > 2026-11-18（**0.4.6 已发布**：GitHub `wzvx/dsh-market-dog` + tag `v0.4.6`（`15589c9`）+ npm `dsh-market-dog@0.4.6`，tarball shasum `5371d58e5b04a5d933a094a17a844842e9c6ab91`。本版本内容：GitHub 账号 zhang-eli→wzvx 改名，仓库/作者/元数据全量指向新账号；「My work」徽标同时匹配新旧 owner（市场目录 slug 过渡期新旧并存）。上游市场条目文件仍是 `data/plugins/Zhang-Eli__dsh-market-dog.yml`（#15753 已合入的旧路径），改名 PR 已提：[awesome-dsh-plugin#16542](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/16542)（一次改掉该账号全部 4 个条目）。0.4.5 内容见 CHANGELOG。）
 >
@@ -13,10 +13,10 @@
 | 项目 | 现状 |
 | --- | --- |
 | 仓库路径 | `C:\\Users\\Administrator\\Documents\\dsh-plugins-filter`（开发工作区） |
-| git | 已初始化：远端 `https://github.com/wzvx/dsh-market-dog`（public，main；2026-11-18 GitHub 账号 zhang-eli→wzvx 改名，remote 已更新）；`9866452` Release 0.4.5 → `fa8b197` screenshots.json → `15589c9` Release 0.4.6（tag `v0.4.6`）→ `82684c3` README 修正；0.5.0 改动在其后工作区，未提交 |
-| npm | **已发布 0.4.6**（`latest`=0.4.6；staged 审核仅首包遇到，后续版本直接放行。registry 里另有自动占位版本 `0.0.0-stage`，非本插件产物、忽略）。`dsh-plugin-scout`、`dsh-plugin-finder` 已被别人占用，勿改回旧名 |
-| 版本 | 0.5.0 三处同步：`package.json`、`index.js` `const VERSION = '0.5.0'`、CHANGELOG 顶部（npm latest 仍是 0.4.6，0.5.0 待发） |
-| 本地安装 | profile `desktop`，以 `link:C:/Users/Administrator/Documents/dsh-plugins-filter` 依赖安装；`plugin_manager install_bundle` 返回 `application: applied`；link 安装，bundle 版本始终 = 本目录代码版本（当前 0.4.6） |
+| git | 已初始化：远端 `https://github.com/wzvx/dsh-market-dog`（public，main；2026-11-18 GitHub 账号 zhang-eli→wzvx 改名，remote 已更新）；`9866452` Release 0.4.5 → `fa8b197` screenshots.json → `15589c9` Release 0.4.6（tag `v0.4.6`）→ `82684c3` README 修正 → `6ad0d91`/`e0cf507`/`5412b6c` 0.5.0 系列（tag `v0.5.0`=`5412b6c`） |
+| npm | **已发布 0.5.0**（`latest`=0.5.0；staged 审核仅首包遇到，后续版本直接放行。registry 里另有自动占位版本 `0.0.0-stage`，非本插件产物、忽略）。`dsh-plugin-scout`、`dsh-plugin-finder` 已被别人占用，勿改回旧名 |
+| 版本 | 0.5.0 三处同步：`package.json`、`index.js` `const VERSION = '0.5.0'`、CHANGELOG 顶部（npm latest=0.5.0，2026-12-03 已发布） |
+| 本地安装 | profile `desktop`，以 `link:C:/Users/Administrator/Documents/dsh-plugins-filter` 依赖安装；`plugin_manager install_bundle` 返回 `application: applied`；link 安装，bundle 版本始终 = 本目录代码版本（当前 0.5.0） |
 | 运行时状态 | 重装后需要**刷新页面**（URL 以运行时提示 / `dsh web` 输出为准，每次重启端口会变）才会加载新的客户端 bundle；刷新后用第 3 节的 Slots inspect 确认 `sidebar.panellist` 有 `{"id":"market-dog","order":22,"active":true}`、`main` 有 key `market-dog` |
 | 测试 | **0.5.0 起仓库内有测试**：`npm test` = `node --test`，`test/` 五个文件 36 用例（search 8 / catalog 7 / recall 7 虚词剔除+热门填充 / refine 12 prompt 契约+解析容错+降级 / index 2 readJson 上限+错误 envelope）。历史外部验证脚本在 `/tmp/ms-test/` 下的 `searchtest.mjs`（筛选/分面）、`qualitybench.mjs`（搜索质量双向回归，改 lib/search.js 必跑）、`hosttest.mjs`（Host 路由 + 错误码 + **安装接口**：200/spec 推导、未知插件 404、缺 name 400、无 pluginManager 501；**已安装接口**：只返回 `installed: true` 的 bundle 名、无 pluginManager 501）、`cachetest.mjs`（目录下载失败/磁盘缓存/离线 stale/304 校验，12 项断言）、`refreshjobtest.mjs`（后台刷新：`meta refresh:true` 秒回 + `refresh-status` running→idle、并发搜索单飞合并、离开界面后任务自行完成、源 500 时 stale 兜底，14 断言）、`registertest.mjs`（client 模块槽位注册契约：侧栏 `name/id`、主面板 `name/key`）、`applyrender.mjs`（真 `apply()` + 真 localeSource + React 桩渲染，防黑屏回归）、`browserowsetest.mjs`（浏览模式：`browse:true` 空查询返回全类别条目、按下载量全量排序、`totalMatched`=全目录、类别筛选成员校验、facets 不被自身筛选收窄、非法空查询仍 400）、`render.mjs`（真 client.js → 静态 HTML，供截图；含 `results-install` 安装状态、`results-installed` 已安装行与 `results-preview` 全屏预览镜头），加上 `node --check`。无 e2e |
 | 发布门禁 | `publish_gate` 工具未注入本会话，走手动：`npm pack --dry-run` 25 文件核对 + 发布后 registry tarball sha1 `e04d52354208a63af6c68781a2be022fd026a1f9` 与本地一致；GitHub 已 public；市场条目 PR 已提：[awesome-dsh-plugin#15753](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/15753)（`data/plugins/Zhang-Eli__dsh-market-dog.yml`，category market，双语描述；`screenshots.json` 已推仓库根，市场构建探针自动读取） |
