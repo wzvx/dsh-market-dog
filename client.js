@@ -1138,6 +1138,9 @@ window.__ModuleLoader__.load({
           aiPickMap.set(pick.name, { why: typeof pick.why === 'string' ? pick.why : '', rank: position + 1 })
         }
       })
+      /* While the AI review is in flight on the relevance tab, hold the list back so
+         it appears once, already in its final order. */
+      const aiReviewing = aiOn && sort === 'relevance' && aiState !== null && aiState.status === 'loading'
       /* AI picks float to the top of the relevance list; downloads keeps the raw order. */
       const displayEntries = (() => {
         if (sort !== 'relevance' || aiState === null || aiState.status !== 'done' || aiPickMap.size === 0) return entries
@@ -1293,7 +1296,8 @@ window.__ModuleLoader__.load({
       let aiNote = null
       if (aiOn && phase === 'done' && aiState !== null) {
         if (aiState.status === 'loading') {
-          aiNote = h('div', { className: 'ps-ai-line', role: 'status' },
+          /* relevance tab: the skeleton hint already says "AI 复核中…", no duplicate */
+          aiNote = aiReviewing ? null : h('div', { className: 'ps-ai-line', role: 'status' },
             h('span', { className: 'ps-ai-spinner', 'aria-hidden': 'true' }),
             h('span', null, t('ai.loading')),
           )
@@ -1390,7 +1394,7 @@ window.__ModuleLoader__.load({
             ),
           ),
         )
-      } else if (entries.length > 0) {
+      } else if (entries.length > 0 && !aiReviewing) {
         content = h('ul', { className: 'ps-list' },
           displayEntries.map((entry, index) => h(ResultRow, {
             key: entryKey(entry),
@@ -1412,9 +1416,9 @@ window.__ModuleLoader__.load({
             aiPick: aiPickMap.get(entry.name),
           })),
         )
-      } else if (phase === 'loading') {
+      } else if (phase === 'loading' || aiReviewing) {
         content = h('div', null,
-          h('p', { className: 'ps-loading-hint' }, t('results.loadingHint')),
+          h('p', { className: 'ps-loading-hint' }, aiReviewing ? t('ai.loading') : t('results.loadingHint')),
           h(SkeletonRows, { count: SKELETON_ROWS }),
         )
       } else if (phase === 'done') {
