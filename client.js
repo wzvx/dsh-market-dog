@@ -1335,24 +1335,26 @@ window.__ModuleLoader__.load({
               ? h('span', { className: 'ps-term' }, `+${keywordLabels.length - keywordShown.length}`)
               : null,
           ),
-        h('button', {
-          className: `ps-ai-toggle${aiOn ? ' is-on' : ''}`,
-          type: 'button',
-          onClick: toggleAi,
-          'aria-pressed': aiOn ? 'true' : 'false',
-          title: t('ai.toggleTitle'),
-        }, t('ai.toggle')),
-        h('div', { className: 'ps-sort', role: 'group', 'aria-label': t('sort.label') },
+        h('div', { className: 'ps-actions' },
           h('button', {
-            className: `ps-sort-btn${sort === 'relevance' ? ' is-on' : ''}`,
+            className: `ps-ai-toggle${aiOn ? ' is-on' : ''}`,
             type: 'button',
-            onClick: () => changeSort('relevance'),
-          }, t('sort.relevance')),
-          h('button', {
-            className: `ps-sort-btn${sort === 'downloads' ? ' is-on' : ''}`,
-            type: 'button',
-            onClick: () => changeSort('downloads'),
-          }, t('sort.downloads')),
+            onClick: toggleAi,
+            'aria-pressed': aiOn ? 'true' : 'false',
+            title: t('ai.toggleTitle'),
+          }, t('ai.toggle')),
+          h('div', { className: 'ps-sort', role: 'group', 'aria-label': t('sort.label') },
+            h('button', {
+              className: `ps-sort-btn${sort === 'relevance' ? ' is-on' : ''}`,
+              type: 'button',
+              onClick: () => changeSort('relevance'),
+            }, t('sort.relevance')),
+            h('button', {
+              className: `ps-sort-btn${sort === 'downloads' ? ' is-on' : ''}`,
+              type: 'button',
+              onClick: () => changeSort('downloads'),
+            }, t('sort.downloads')),
+          ),
         ),
       )
 
@@ -2053,10 +2055,15 @@ window.__ModuleLoader__.load({
   padding: 1px 5px;
   white-space: nowrap;
 }
+.ps-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
 .ps-sort {
   display: flex;
   align-items: center;
-  margin-left: auto;
   border: 1px solid var(--ps-hairline-strong);
 }
 .ps-sort-btn {
