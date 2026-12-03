@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 概念词典扩充三条并放开「插件」：新增 plugin（插件/plugins，归 market 类）、check（检查/校验/验证/审核/体检/门禁/把关 + check/audit/verify/validate/gate/lint）、flow（流程/链路/流水线/工作流/工序 + flow/pipeline/workflow/process/chain）；「插件」从中文停用词表移除——此前它被当填充词，词典命中与字面兜底两条通道都不认它（DOMAIN_MARKERS 仍刻意不收泛词，域判定不受影响）。实测「插件发布流程校验工具」里 dsh-publish-gate 从 14 名升到 4 名（基线在前 8 之外），其余五条示例仍保持第 1；已知副作用：「速览总结开源项目的插件」第 2 名被名字含 plugin 的插件占位，第 1 不变。
 - 空态「试试这些」新增示例「速览总结开源项目的插件」/ "brief summary of an open-source project wiki"（实测命中 dsh-deepwiki 第 1）。
 
 - 工具栏布局：「AI 精排」开关与「相关度/下载量」排序组收进同一个右对齐簇（`.ps-actions`），未搜索与已搜索两种状态下位置保持一致。
