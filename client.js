@@ -200,15 +200,17 @@ window.__ModuleLoader__.load({
         'Claude-style theme',
         'quadrant todo list with a sidebar',
         'GitHub Trending waterfall feed',
-        'plugin publish flow checker',
+        'publish flow gate check',
         'context compression to save tokens',
+        'brief summary of an open-source project wiki',
       ],
       zh: [
         '仿 Claude 样式的主题',
         '带侧边栏的四象限待办',
         'GitHub Trending 瀑布流',
-        '插件发布流程校验工具',
+        '发布门禁体检',
         '上下文压缩来节省 token',
+        '速览总结开源项目的插件',
       ],
     }
 
