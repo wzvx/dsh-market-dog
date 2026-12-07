@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
       'sort.relevance': 'Relevance',
       'sort.downloads': 'Downloads',
       'ai.toggle': 'AI refine',
-      'ai.toggleTitle': 'Ask the default model to review this list: on the relevance tab its picks move to the top; downloads order stays untouched. Uses your model; the local search itself never depends on it.',
+      'ai.toggleTitle': 'The default model picks from these results; its choices are tagged and moved to the top.',
       'ai.loading': 'AI reviewing…',
       'ai.badge': 'AI',
       'ai.fallback': 'Popular',
@@ -135,7 +135,7 @@ window.__ModuleLoader__.load({
       'sort.relevance': '相关度',
       'sort.downloads': '下载量',
       'ai.toggle': 'AI 精排',
-      'ai.toggleTitle': '让默认模型复核这份结果：相关度排序下最合适的会被置顶，下载量排序保持原样。会消耗 token，本地检索本身不依赖它。',
+      'ai.toggleTitle': '使用默认模型对检索结果进行挑选，优选结果将被标记并置顶。',
       'ai.loading': 'AI 复核中…',
       'ai.badge': 'AI',
       'ai.fallback': '热门',
@@ -201,7 +201,6 @@ window.__ModuleLoader__.load({
         'quadrant todo list with a sidebar',
         'GitHub Trending waterfall feed',
         'plugin publish flow checker',
-        'context compression to save tokens',
         'brief summary of an open-source project wiki',
       ],
       zh: [
@@ -209,7 +208,6 @@ window.__ModuleLoader__.load({
         '带侧边栏的四象限待办',
         'GitHub Trending 瀑布流',
         '插件发布流程校验工具',
-        '上下文压缩来节省 token',
         '速览总结开源项目的插件',
       ],
     }
