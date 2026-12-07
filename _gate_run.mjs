@@ -1,43 +1,34 @@
-// 发布门禁 CLI：免注入会话，直调本地 publish-gate 引擎。
-// 用法：node _gate_run.mjs <插件目录> [工具名] '[JSON参数]'
-//   例：node _gate_run.mjs . publish_gate '{"dir":"."}'
-//   默认工具 publish_gate；引擎路径可用 GATE_ENGINE 环境变量覆盖。
-import { pathToFileURL } from 'node:url'
+// 项目内入口：转发到全局技能目录的 runner（单一实现，跨项目共用）。
+// 用法不变：node _gate_run.mjs <插件目录> [工具名] '[JSON参数]'
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
+const GLOBAL = 'C:/Users/Administrator/.dsh/skills/dsh-plugin-publish/_gate_run.mjs'
+
+if (existsSync(GLOBAL)) {
+  const forwarded = spawnSync(process.execPath, [GLOBAL, ...process.argv.slice(2)], {
+    cwd: process.cwd(), stdio: 'inherit', env: process.env,
+  })
+  process.exit(forwarded.status ?? 0)
+}
+
+// 回退：全局 runner 缺失时走本工作区的历史副本路径。
 const DEFAULT_ENGINE = 'undefined/temp/gatepkg/node_modules/@bushizhanghan/dsh-publish-gate/lib/index.js'
 const enginePath = process.env.GATE_ENGINE ?? resolve(DEFAULT_ENGINE)
 if (!existsSync(enginePath)) {
   console.error(`engine not found: ${enginePath}（设 GATE_ENGINE 指向 publish-gate 的 lib/index.js）`)
   process.exit(2)
 }
-
 const dir = resolve(process.argv[2] ?? '.')
 const toolName = process.argv[3] ?? 'publish_gate'
 const args = process.argv[4] ? JSON.parse(process.argv[4]) : { dir }
-
 const { apply } = await import(pathToFileURL(enginePath).href)
 const registered = []
 apply({ get: () => undefined, tools: { register: (t) => registered.push(t) } })
 const tool = registered.find((t) => t.name === toolName)
-if (!tool) {
-  console.error(`unknown tool: ${toolName}. available: ${registered.map((t) => t.name).join(', ')}`)
-  process.exit(2)
-}
-
+if (!tool) { console.error('unknown tool: ' + toolName); process.exit(2) }
 const result = await tool.execute({ dir, ...args })
-if (toolName === 'publish_gate' || toolName === 'publish_gate_ship') {
-  const summary = {
-    safeToPublish: result.safeToPublish,
-    counts: result.counts,
-    findings: result.findings?.map((f) => `${f.severity} ${f.rule}: ${f.title}`),
-    steps: result.steps,
-    ok: result.ok,
-    next: result.next,
-  }
-  console.log(JSON.stringify(summary, null, 1))
-} else {
-  console.log(JSON.stringify(result, null, 1))
-}
+console.log(JSON.stringify(result, null, 1))
 process.exit(0)
