@@ -1,3 +1,6 @@
 node_modules/
 *.tgz
 .DS_Store
+# 本地门禁引擎副本与宿主本地状态（device-id 等），不入公开仓库
+undefined/
+.local/

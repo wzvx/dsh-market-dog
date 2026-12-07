@@ -6,12 +6,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { searchCatalog } from './lib/search.js'
-import { REFINE_CANDIDATES, refineSearch } from './lib/refine.js'
+import { REFINE_CANDIDATES, memoizeRefine, refineSearch } from './lib/refine.js'
 
 export const name = 'dsh-market-dog'
 export const inject = ['webServer']
 
-const VERSION = '0.5.2'
+const VERSION = '0.5.3'
 const DEFAULT_CATALOG_URL = 'https://awesome-dsh-plugin.com/plugins.json'
 const PREFIX = '/market-dog/api/'
 const ASSET_PREFIX = '/market-dog/assets/'
@@ -445,6 +445,22 @@ async function runSearch(body, config, lang) {
  * (nothing configured) and ai-failed (unusable reply) surface as ordinary
  * error statuses the panel renders as a small note, local order intact.
  */
+/** Lazily built memoized refine call: model selection arrives from ctx at request time. */
+let cachedRefine = null
+function getRefineCache() {
+  if (cachedRefine === null) {
+    cachedRefine = memoizeRefine(async (call) => refineSearch({
+      llm: call.llm,
+      selection: call.selection,
+      query: call.query,
+      lang: call.lang,
+      entries: call.entries,
+      signal: call.signal,
+    }))
+  }
+  return cachedRefine
+}
+
 async function runRefine(body, config, lang, ctx) {
   let description = typeof body.description === 'string' ? body.description.trim() : ''
   if (description === '') throw new ScoutError('invalid-input', messageFor(lang, 'invalid-description'))
@@ -472,7 +488,15 @@ async function runRefine(body, config, lang, ctx) {
     llm = undefined
     selection = undefined
   }
-  const refined = await refineSearch({ llm, selection, query: description, lang, entries })
+  const filtersKey = JSON.stringify({
+    category: typeof body.category === 'string' ? body.category : '',
+    updatedWithin: body.filters?.updatedWithin ?? 0,
+    starsMin: body.filters?.starsMin ?? 0,
+  })
+  // Cached refine: identical query + filters + model within the TTL reuse one
+  // model call (single-flight), so toggling sort tabs or reopening the panel
+  // never re-bills the same answer. Aborts are not cached.
+  const refined = await getRefineCache()({ llm, selection, query: description, lang, entries, filtersKey })
   return { ...refined, candidates: entries.length }
 }
 

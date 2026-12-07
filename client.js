@@ -35,6 +35,22 @@ window.__ModuleLoader__.load({
     const UPDATED_WINDOWS = [7, 30, 90]
     const STAR_THRESHOLDS = [10, 100, 1000]
     const EMPTY_FILTERS = { category: '', updatedWithin: 0, starsMin: 0, capabilities: [] }
+    /* AI refine answers are cached per (catalog revision, query, filters, lang);
+       a small FIFO cap keeps the memory footprint negligible. */
+    const REFINE_CACHE_LIMIT = 20
+
+    /** Stable key for one refine answer, so sort toggling and re-searches reuse it. */
+    function refineCacheKeyOf(lang, catalogUpdated, text, filters) {
+      const normalized = typeof filters === 'object' && filters !== null ? filters : {}
+      return [
+        typeof catalogUpdated === 'string' ? catalogUpdated : '',
+        typeof text === 'string' ? text.trim() : '',
+        normalized.category ?? '',
+        normalized.updatedWithin ?? 0,
+        normalized.starsMin ?? 0,
+        lang,
+      ].join('\u0000')
+    }
     const RAIL_MIN_WIDTH = 200
     const RAIL_MAX_WIDTH = 440
     const RAIL_DEFAULT_WIDTH = 256
@@ -770,6 +786,8 @@ window.__ModuleLoader__.load({
       const aiOnRef = useRef(aiOn)
       const [aiState, setAiState] = useState(null)
       const aiSeq = useRef(0)
+      const refineCacheRef = useRef(new Map())
+      const metaUpdatedRef = useRef('')
       const catalogSnapshot = useSyncExternalStore(subscribeCatalogJob, getCatalogJob)
       const jobSeqSeen = useRef(catalogSnapshot.seq)
 
@@ -825,8 +843,15 @@ window.__ModuleLoader__.load({
           writeStored(STORAGE_FILTERS, JSON.stringify(nextFilters))
           aiSeq.current += 1
           setAiState(null)
+          if (options.refresh === true) refineCacheRef.current.clear()
           if (aiOnRef.current && nextSort === 'relevance' && Array.isArray(result.entries) && result.entries.length > 0) {
             const round = aiSeq.current
+            const refineKey = refineCacheKeyOf(lang, metaUpdatedRef.current, nextText, nextFilters)
+            const cachedRefine = refineCacheRef.current.get(refineKey)
+            if (cachedRefine !== undefined) {
+              setAiState(cachedRefine)
+              return
+            }
             const aiEntries = result.entries.filter((entry) => entry.popularFallback !== true)
             if (aiEntries.length > 0) {
               setAiState({ status: 'loading' })
@@ -840,17 +865,27 @@ window.__ModuleLoader__.load({
                 },
               }, lang, controller.signal).then((refined) => {
                 if (round !== aiSeq.current) return
-                setAiState({
+                const refinedState = {
                   status: 'done',
                   intro: typeof refined?.intro === 'string' ? refined.intro : '',
                   picks: Array.isArray(refined?.picks) ? refined.picks : [],
                   model: typeof refined?.model === 'string' ? refined.model : '',
-                })
+                }
+                refineCacheRef.current.set(refineKey, refinedState)
+                if (refineCacheRef.current.size > REFINE_CACHE_LIMIT) {
+                  refineCacheRef.current.delete(refineCacheRef.current.keys().next().value)
+                }
+                setAiState(refinedState)
               }).catch((aiFailure) => {
                 if (round !== aiSeq.current) return
                 const code = aiFailure?.code
                 if (code === 'ai-unavailable' || code === 'ai-failed') {
-                  setAiState({ status: 'note', message: typeof aiFailure.message === 'string' ? aiFailure.message : String(code) })
+                  const noteState = { status: 'note', message: typeof aiFailure.message === 'string' ? aiFailure.message : String(code) }
+                  refineCacheRef.current.set(refineKey, noteState)
+                  if (refineCacheRef.current.size > REFINE_CACHE_LIMIT) {
+                    refineCacheRef.current.delete(refineCacheRef.current.keys().next().value)
+                  }
+                  setAiState(noteState)
                 } else {
                   setAiState(null)
                 }
@@ -877,7 +912,11 @@ window.__ModuleLoader__.load({
         const controller = new AbortController()
         setMetaBusy(true)
         fetchApi('meta', { refresh: false }, lang, controller.signal)
-          .then((result) => { if (!cancelled) setMeta(result) })
+          .then((result) => {
+            if (cancelled) return
+            if (typeof result?.updated === 'string') metaUpdatedRef.current = result.updated
+            setMeta(result)
+          })
           .catch(() => {})
           .finally(() => { if (!cancelled) setMetaBusy(false) })
         return () => { cancelled = true; controller.abort() }
@@ -903,7 +942,10 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (catalogSnapshot.seq === jobSeqSeen.current) return
         jobSeqSeen.current = catalogSnapshot.seq
-        if (catalogSnapshot.meta !== null && catalogSnapshot.meta !== undefined) setMeta(catalogSnapshot.meta)
+        if (catalogSnapshot.meta !== null && catalogSnapshot.meta !== undefined) {
+          if (typeof catalogSnapshot.meta.updated === 'string') metaUpdatedRef.current = catalogSnapshot.meta.updated
+          setMeta(catalogSnapshot.meta)
+        }
         if (catalogSnapshot.running) return
         const previous = lastRun.current
         if (previous.text.trim() !== '') {
@@ -1025,6 +1067,12 @@ window.__ModuleLoader__.load({
         // aiOnRef, not its captured aiOn, so this very click does refine.
         if (phase === 'done' && sort === 'relevance' && lastRun.current.text.trim() !== '') {
           aiSeq.current += 1
+          const cacheKey = refineCacheKeyOf(lang, metaUpdatedRef.current, lastRun.current.text, lastRun.current.filters)
+          const cached = refineCacheRef.current.get(cacheKey)
+          if (cached !== undefined) {
+            setAiState(cached)
+            return
+          }
           setAiState({ status: 'loading' })
           runSearch({ ...lastRun.current })
         }
