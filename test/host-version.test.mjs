@@ -80,6 +80,24 @@ test('resolveHostVersion：Desktop 布局从 execPath 的 resources 命中', () 
   assert.deepEqual(result, { version: '0.2.2-rc.5', source: 'desktop' });
 });
 
+test('resolveHostVersion：Electron resourcesPath 下的扁平宿主包（Desktop 实测布局）', () => {
+  const resources = 'C:\\Users\\Administrator\\DeepSeek Harness\\resources'
+  const maps = {
+    [join(resources, 'app.asar', 'node_modules', '@deepseek-ai', 'dsh', 'package.json')]:
+      JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }),
+  }
+  const found = resolveHostVersion({
+    resourcesPath: resources,
+    execPath: '',
+    argv1: '',
+    pluginUrl: 'file:///C:/plugins/dsh-market-dog/index.js',
+    readFile: (path) => maps[path] ?? null,
+    realpath: (path) => path,
+    env: {},
+  })
+  assert.deepEqual(found, { version: '0.2.2-rc.5', source: 'desktop' })
+})
+
 test('resolveHostVersion：env 兜底，全落空则 null/none 且不抛', () => {
   const envOnly = resolveHostVersion({
     ctx: { get: () => undefined },

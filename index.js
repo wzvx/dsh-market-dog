@@ -14,7 +14,7 @@ import { REFINE_CANDIDATES, memoizeRefine, refineSearch } from './lib/refine.js'
 export const name = 'dsh-market-dog'
 export const inject = ['webServer']
 
-const VERSION = '0.5.3'
+const VERSION = '0.6.0'
 const DEFAULT_CATALOG_URL = 'https://awesome-dsh-plugin.com/plugins.json'
 const PREFIX = '/market-dog/api/'
 const ASSET_PREFIX = '/market-dog/assets/'

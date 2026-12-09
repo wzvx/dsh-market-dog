@@ -1332,6 +1332,10 @@ window.__ModuleLoader__.load({
       const catalogCount = typeof meta?.count === 'number'
         ? meta.count
         : (typeof results?.catalogCount === 'number' ? results.catalogCount : 0)
+      /* Compatibility is judged against the running host; when no layout let
+         us read that version, the filter is not offered at all. */
+      const hostVersion = typeof meta?.hostVersion === 'string' && meta.hostVersion !== '' ? meta.hostVersion : null
+      const compatMode = filters.compat === 'hide' || filters.compat === 'only' ? filters.compat : 'all'
       const narrowed = totalMatched > matched
       const activeFilterCount = (filters.category === '' ? 0 : 1)
         + (filters.updatedWithin > 0 ? 1 : 0)
@@ -1357,19 +1361,16 @@ window.__ModuleLoader__.load({
         return picked.concat(rest)
       })()
 
-      /* Compatibility is judged against the running host; when no layout let
-         us read that version, the filter is not offered at all. */
-      const hostVersion = typeof meta?.hostVersion === 'string' && meta.hostVersion !== '' ? meta.hostVersion : null
-      const compatMode = filters.compat === 'hide' || filters.compat === 'only' ? filters.compat : 'all'
       const compatView = filterByCompatLocal(displayEntries, verdicts, compatMode)
       const visibleEntries = compatView.visible
       const compatCounts = (() => {
+        const table = verdicts !== null && typeof verdicts === 'object' ? verdicts : {}
         let ok = 0
         let bad = 0
         let unknown = 0
         for (const row of displayEntries) {
           const name = row !== null && typeof row.name === 'string' ? row.name : ''
-          const status = name === '' ? undefined : verdicts[name]?.status
+          const status = name === '' ? undefined : table[name]?.status
           if (status === 'compatible') ok += 1
           else if (status === 'incompatible') bad += 1
           else unknown += 1

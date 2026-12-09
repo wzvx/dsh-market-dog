@@ -107,13 +107,31 @@
 
 - 这是真正会改 profile 依赖的写操作，和插件管理界面走同一条链路：慢网络下 `installBundle` 内部 pnpm/GitHub 检查可能几十秒，面板上「安装中…」是正常等待；有构建脚本没批准时 `pendingBuilds` 非空，客户端提示去插件管理批准（本插件不代批）。服务端不做并发去重，客户端按行置灰防重复点击。
 
+### 兼容性检测与筛选（0.6.0 起）
+
+三个文件、一条旁路，搜索主链路一行没改（评分公式、0.8 deprecated 惩罚、分面计数全部原样，兼容性**不参与排序**）：
+
+- `lib/host-version.js`：宿主版本分层解析（config → `ctx.get('pluginPackages')` → Node 解析 → argv 祖先 → Desktop 打包布局（execPath + Electron `resourcesPath`）→ `DSH_VERSION`），命中即 memo，全落空返回 `null`。**没有**任何宿主服务直接暴露版本号（app-boot 的 provide 清单里没有版本项），闸门自己是读它的 package.json 的，所以我们也只能这么读。
+- `lib/compat.js`：纯判定层。`manifestFacts` 读两种 engines 写法（顶层 `engines.dsh` 与 `dsh.engines.dsh`，**顶层赢**，与 `dsh-app-boot/src/plugin-compatibility.ts` 一致）；`satisfiesRange` 是自带的 range 解析（无依赖），语义等同 node-semver 的 `includePrerelease: true`；裸部分号（`1.2`）与 `*` 判为「无信息」返回 null，不猜。三态 verdict：`compatible` / `incompatible` / `unknown`，`basis` ∈ `manifest|undeclared|unavailable|host-unknown|no-npm`。
+- `lib/compat-store.js`：`ManifestIndex`，批量 ≤64、并发 8、单请求 8 秒、TTL 24 小时、磁盘 ≤2 万条按最旧裁剪。**缓存只存事实，不存结论**；失败只在内存（单键 5 分钟冷却；连续 `concurrency` 次失败 → 30 秒整体熔断并清空单键记录）。
+- 路由 `POST /market-dog/api/compat`，body `{names:[...]}`，返回 `{hostVersion, hostSource, verdicts:{<目录名>:verdict}}`；`names` 为空/超 64/非字符串 → 400；`config.compat:false` → 只回版本、不打 registry。
+- 客户端：每次搜索落地后按 64 个一批追加拉取，徽标逐批点亮；`filterByCompatLocal` 是 `filterByCompat` 的镜像副本（浏览器包不能 import），`test/compat-ui.test.mjs` 用同一张表钉两边输出一致。
+
+两条不能破的红线：**未知永不隐藏**（读不到、没声明、无 npm 包都只是「未标徽」）；**结论不缓存**（缓存结论等于把答案交给下一个宿主构建）。
+
+判定与 dshmarket 的一处刻意分歧：它对 `^0.1.0` 这类「隐式天花板」写法有宽容规则，我们**不宽容**——宿主闸门会拒绝它，市场说兼容而安装失败就是同一件事的两个答案。宽容度只体现在展示层（tooltip 写明它声明了什么）。
+
 ## 3. 常用命令
 
 ```bash
 cd /c/Users/Administrator/Documents/dsh-plugins-filter
 
-# 语法检查（三个 JS 全部要过）
-node --check index.js && node --check client.js && node --check lib/search.js
+# 语法检查（六个 JS 全部要过）
+node --check index.js && node --check client.js && node --check lib/search.js \
+  && node --check lib/compat.js && node --check lib/compat-store.js && node --check lib/host-version.js
+
+# 单元测试（93 个，全部离线：注入 fetcher/now/readFile）
+npm test
 
 # 数据层：筛选语义 / 分面计数 / 排序（真实 10,365 条快照）
 node C:/Users/Administrator/AppData/Local/Temp/ms-test/searchtest.mjs
@@ -233,6 +251,11 @@ cordis_inspect_query platform=client provider=Slots method=listSubTree input={"r
 - [ ] **短查询歧义**：「插件发布」会带出内容发布类插件；「流程图」命中「流程」。
 - [ ] **语言筛选缺数据**：见第 5 节；等市场目录补字段。
 - [ ] **筛选都是单值**：类别/时间/Star 不支持多选（UI 与 API 都是单值；API 另有多选 `capabilities`，但 UI 已不暴露）。若要改成多选，`normalizeFilters` 与 `matchesFilters` 的 OR/AND 语义要一起改，别只改前端。
+
+- [ ] **兼容性只覆盖有 npm 包的条目**：目录 15,188 条里 7,919 条有 `npm` 字段，其余只在 GitHub 分发的会拿到 `basis:'no-npm'`（徽标位显示「未检测」，永不隐藏）。要覆盖它们得按 `tarball`/仓库地址去读 `package.json`，是另一条网络旁路，暂缓。
+- [ ] **宿主版本在部分宿主布局下读不到**：解析层覆盖 CLI / Desktop（asar、unpacked、`resourcesPath`）/ 环境变量，但内嵌宿主可能全落空——此时 `hostSource:'none'`、侧栏显示「宿主版本未知」、筛选组禁用。逃生口是 `config.hostVersion`。真机（Desktop 0.2.2-rc.5）上究竟命中哪一层，需要在面板 meta 里看一眼才能确认。
+- [ ] **首次搜索会打 registry**：冷缓存下一批最多 64 个请求（并发 8），网络慢时徽标会分批慢慢点亮；没有「全局预取」，因为 7,919 个 manifest 不是一次搜索该付的代价。
+- [ ] **不宽容隐式天花板**：`^0.1.0` 配 0.2 宿主被判不兼容（与宿主闸门一致）。若以后想改成「警告但不拦截」，必须同时改 `lib/compat.js` 与安装预检，否则两边打脸。
 
 ## 7. 新 session 开场清单
 
