@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
     /* One compat batch is capped by the host route (64 names); the panel page
        is bigger, so verdicts are requested in chunks. */
     const COMPAT_BATCH = 64
-    const COMPAT_MODES = ['all', 'hide', 'only']
+    const COMPAT_MODES = ['all', 'hide']
     const EMPTY_FILTERS = { category: '', updatedWithin: 0, starsMin: 0, capabilities: [], compat: 'all' }
     /* AI refine answers are cached per (catalog revision, query, filters, lang);
        a small FIFO cap keeps the memory footprint negligible. */
@@ -94,8 +94,6 @@ window.__ModuleLoader__.load({
       'filters.stars': 'Stars',
       'filters.compat': 'Compatibility',
       'compat.all': 'All',
-      'compat.hide': 'Hide broken',
-      'compat.only': 'Compatible only',
       'compat.ok': 'Compatible',
       'compat.bad': 'Incompatible',
       'compat.checking': 'Checking compatibility\u2026',
@@ -188,8 +186,6 @@ window.__ModuleLoader__.load({
       'filters.stars': 'Star 数',
       'filters.compat': '兼容性',
       'compat.all': '全部',
-      'compat.hide': '隐藏不兼容',
-      'compat.only': '只看兼容',
       'compat.ok': '兼容',
       'compat.bad': '不兼容',
       'compat.checking': '正在检测兼容性\u2026',
@@ -610,15 +606,20 @@ window.__ModuleLoader__.load({
       return { visible, hidden: list.length - visible.length, pending }
     }
 
-    /** The small row badge: only a definite verdict ever paints one. */
+    /**
+     * The row badge marks problems, not the normal case: compatible is the
+     * overwhelming majority, so a green tick on every row would be noise.
+     * Only a confirmed incompatible plugin gets flagged; unknown stays silent
+     * in the row and explains itself in the expanded detail line.
+     */
     function CompatChip(props) {
       const { verdict, hostVersion, t } = props
       if (verdict === null || verdict === undefined) return null
-      if (verdict.status !== 'compatible' && verdict.status !== 'incompatible') return null
+      if (verdict.status !== 'incompatible') return null
       return h('span', {
-        className: 'ps-flag ps-flag-compat' + (verdict.status === 'incompatible' ? ' is-bad' : ''),
+        className: 'ps-flag ps-flag-compat is-bad',
         title: compatTitle(verdict, hostVersion, t),
-      }, t(verdict.status === 'incompatible' ? 'compat.bad' : 'compat.ok'))
+      }, t('compat.bad'))
     }
 
     /** Human-readable reason line for a row's compatibility state. */
@@ -1363,14 +1364,14 @@ window.__ModuleLoader__.load({
 
       const compatView = filterByCompatLocal(displayEntries, verdicts, compatMode)
       const visibleEntries = compatView.visible
+      const compatTable = verdicts !== null && typeof verdicts === 'object' ? verdicts : {}
       const compatCounts = (() => {
-        const table = verdicts !== null && typeof verdicts === 'object' ? verdicts : {}
         let ok = 0
         let bad = 0
         let unknown = 0
         for (const row of displayEntries) {
           const name = row !== null && typeof row.name === 'string' ? row.name : ''
-          const status = name === '' ? undefined : table[name]?.status
+          const status = name === '' ? undefined : compatTable[name]?.status
           if (status === 'compatible') ok += 1
           else if (status === 'incompatible') bad += 1
           else unknown += 1
@@ -1600,10 +1601,14 @@ window.__ModuleLoader__.load({
           }, t('error.retry')),
         )
 
+      /* Two options, one honest rule: "兼容" keeps everything that is not
+         *confirmed* incompatible, so an unreadable or undeclared plugin never
+         * disappears. The id stays 'hide' (that is the rule it selects); the
+         * label follows the user's word for it. A stored 'only' from the older
+         * three-option build falls back to 'all' in readFilters. */
       const compatOptions = [
         { id: 'all', label: t('compat.all'), count: compatCounts.total },
-        { id: 'hide', label: t('compat.hide'), count: compatCounts.total - compatCounts.bad },
-        { id: 'only', label: t('compat.only'), count: compatCounts.ok },
+        { id: 'hide', label: t('compat.ok'), count: compatCounts.total - compatCounts.bad },
       ]
 
       const compatNote = compatMode === 'all' || entries.length === 0
@@ -1660,7 +1665,7 @@ window.__ModuleLoader__.load({
             index,
             lang,
             t,
-            compat: verdicts[entry.name] ?? null,
+            compat: compatTable[entry.name] ?? null,
             hostVersion,
             selected: selected === entryKey(entry),
             copied: copied === entryKey(entry),
@@ -1771,7 +1776,7 @@ aiReviewing
                   ? h('div', { className: 'ps-group', key: 'compat' },
                     h('span', { className: 'ps-group-label' }, t('filters.compat')),
                     h('span', { className: 'ps-compat-hint' }, t('compat.hostUnknown')))
-                  : filterGroup('compat', t('filters.compat') + ' · DSH ' + hostVersion, compatOptions,
+                  : filterGroup('compat', t('filters.compat'), compatOptions,
                     (id) => compatMode === id,
                     (id) => applyFilters({ compat: id })),
               ),
@@ -2426,19 +2431,16 @@ aiReviewing
   padding: 0 6px;
 }
 .ps-flag-popular { color: var(--ps-ink-3); }
-/* Compatibility badges: a definite verdict only. Unknown states stay silent in
-   the row and speak in the expanded detail line, so an unreadable manifest
-   never looks like a warning. */
-.ps-flag-compat {
-  color: color-mix(in oklab, var(--ps-accent) 70%, var(--ps-ink));
-  border-radius: 999px;
-  text-transform: none;
-  letter-spacing: 0.02em;
-}
+/* Compatibility badge: drawn only for a confirmed problem, never for the
+   normal case, and never for unknown — an unreadable manifest must not look
+   like a warning. */
 .ps-flag-compat.is-bad {
   color: var(--ps-error);
   border-color: var(--ps-error);
   font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
 }
 .ps-compat-note {
   margin: 6px 16px 0;
