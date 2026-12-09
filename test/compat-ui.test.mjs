@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { filterByCompat } from '../lib/compat.js';
+import { deriveHostCompatibility, filterByCompat } from '../lib/compat.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -68,4 +68,43 @@ test('只有确认不兼容才会被隐藏', () => {
   assert.deepEqual(result.visible.map((row) => row.name), ['b'])
   assert.equal(result.hidden, 1)
   assert.equal(result.pending, false)
+})
+
+// 0.6.0 起，不兼容的行不再写「不兼容」三个字，而是直接把宿主要求区间画成红色
+// 胶囊（仿市场卡片：DSH >=0.2.3-alpha.4 <0.2.4）。文本由判定结果推导，所以这里
+// 用宿主同一个 deriveHostCompatibility 造 verdict，钉住两边不会各说各话。
+const badge = extract('compatBadgeText')
+const HOST = '0.2.2-rc.5'
+
+test('徽标文本 = 宿主不满足的要求区间（数据来自宿主同一套判定）', () => {
+  const failing = deriveHostCompatibility({ enginesDsh: '>=0.2.3-alpha.4 <0.2.4' }, HOST)
+  assert.equal(failing.status, 'incompatible')
+  assert.equal(badge(failing), 'DSH >=0.2.3-alpha.4 <0.2.4')
+
+  const ok = deriveHostCompatibility({ enginesDsh: '>=0.2.0 <0.3.0' }, HOST)
+  assert.equal(ok.status, 'compatible')
+  assert.equal(badge(ok), '')
+
+  assert.equal(badge(deriveHostCompatibility({}, HOST)), '')
+  assert.equal(badge(deriveHostCompatibility(null, HOST)), '')
+})
+
+test('多条要求用空格并列，胶囊里不出现交集符号，也不出现「不兼容」字样', () => {
+  const two = deriveHostCompatibility({
+    enginesDsh: '>=0.2.0 <0.3.0',
+    dependencies: { '@deepseek-ai/dsh-app-boot': '>=0.2.3' },
+  }, HOST)
+  assert.equal(two.status, 'incompatible')
+  assert.ok(two.requirement.includes('∩'), '宿主侧仍以交集符号连接')
+  const text = badge(two)
+  assert.equal(text, 'DSH >=0.2.0 <0.3.0 >=0.2.3')
+  assert.ok(!text.includes('∩'))
+  assert.ok(!text.includes('不兼容'))
+})
+
+test('缺 requirement 的畸形 verdict 画不出空胶囊', () => {
+  assert.equal(badge({ status: 'incompatible' }), '')
+  assert.equal(badge({ status: 'incompatible', requirement: '   ' }), '')
+  assert.equal(badge(null), '')
+  assert.equal(badge(undefined), '')
 })

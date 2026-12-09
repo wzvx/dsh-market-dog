@@ -115,7 +115,7 @@
 - `lib/compat.js`：纯判定层。`manifestFacts` 读两种 engines 写法（顶层 `engines.dsh` 与 `dsh.engines.dsh`，**顶层赢**，与 `dsh-app-boot/src/plugin-compatibility.ts` 一致）；`satisfiesRange` 是自带的 range 解析（无依赖），语义等同 node-semver 的 `includePrerelease: true`；裸部分号（`1.2`）与 `*` 判为「无信息」返回 null，不猜。三态 verdict：`compatible` / `incompatible` / `unknown`，`basis` ∈ `manifest|undeclared|unavailable|host-unknown|no-npm`。
 - `lib/compat-store.js`：`ManifestIndex`，批量 ≤64、并发 8、单请求 8 秒、TTL 24 小时、磁盘 ≤2 万条按最旧裁剪。**缓存只存事实，不存结论**；失败只在内存（单键 5 分钟冷却；连续 `concurrency` 次失败 → 30 秒整体熔断并清空单键记录）。
 - 路由 `POST /market-dog/api/compat`，body `{names:[...]}`，返回 `{hostVersion, hostSource, verdicts:{<目录名>:verdict}}`；`names` 为空/超 64/非字符串 → 400；`config.compat:false` → 只回版本、不打 registry。
-- 客户端：每次搜索落地后按 64 个一批追加拉取，徽标逐批点亮；UI 只暴露两项「全部 / 兼容」（`hide` 语义：只去掉**确认不兼容**的，未知照常显示），判定层 `filterByCompat` 仍保留 `only` 模式并由测试覆盖，将来要加「只看完全兼容」不必动内核；徽标只画红色「不兼容」一种——兼容是绝大多数，逐行打勾只会变成噪声；`filterByCompatLocal` 是 `filterByCompat` 的镜像副本（浏览器包不能 import），`test/compat-ui.test.mjs` 用同一张表钉两边输出一致。
+- 客户端：每次搜索落地后按 64 个一批追加拉取，徽标逐批点亮；UI 只暴露两项「全部 / 兼容」（`hide` 语义：只去掉**确认不兼容**的，未知照常显示），判定层 `filterByCompat` 仍保留 `only` 模式并由测试覆盖，将来要加「只看完全兼容」不必动内核；不兼容的徽标不写「不兼容」三个字，直接把没满足的宿主要求区间画成红色 mono 胶囊（如 `DSH >=0.2.3-alpha.4 <0.2.4`，与市场卡片同款）——兼容是绝大多数，逐行打勾只会变成噪声；文本由纯函数 `compatBadgeText(verdict)` 从判定结果推导（多条要求以空格并列，交集符号只留在 tooltip），`test/compat-ui.test.mjs` 用宿主同一个 `deriveHostCompatibility` 造 verdict 钉住它；配色 `--ps-compat-bad`：深色 `#F25A5A`（市场卡片截图实测主峰，5.1:1）、浅色 `#C0362C`（同色相加深保 5.5:1），`--ps-error` 保持原样（安装失败等错误态不跟着改）；`filterByCompatLocal` 是 `filterByCompat` 的镜像副本（浏览器包不能 import），`test/compat-ui.test.mjs` 用同一张表钉两边输出一致。
 
 两条不能破的红线：**未知永不隐藏**（读不到、没声明、无 npm 包都只是「未标徽」）；**结论不缓存**（缓存结论等于把答案交给下一个宿主构建）。
 
@@ -255,6 +255,7 @@ cordis_inspect_query platform=client provider=Slots method=listSubTree input={"r
 - [ ] **兼容性只覆盖有 npm 包的条目**：目录 15,188 条里 7,919 条有 `npm` 字段，其余只在 GitHub 分发的会拿到 `basis:'no-npm'`（不打任何徽标，只在展开行说明原因，永不隐藏）。要覆盖它们得按 `tarball`/仓库地址去读 `package.json`，是另一条网络旁路，暂缓。
 - [ ] **宿主版本在部分宿主布局下读不到**：解析层覆盖 CLI / Desktop（asar、unpacked、`resourcesPath`）/ 环境变量，但内嵌宿主可能全落空——此时 `hostSource:'none'`、侧栏显示「宿主版本未知」、筛选组禁用。逃生口是 `config.hostVersion`。真机（Desktop 0.2.2-rc.5）上究竟命中哪一层，需要在面板 meta 里看一眼才能确认。
 - [ ] **首次搜索会打 registry**：冷缓存下一批最多 64 个请求（并发 8），网络慢时徽标会分批慢慢点亮；没有「全局预取」，因为 7,919 个 manifest 不是一次搜索该付的代价。
+- [ ] **红色区间胶囊最长 30ch**：区间过长时胶囊内省略号截断，完整文本只在悬浮提示里。判定本身不受影响（隐藏与计数都按完整 verdict 走），只是显示上不会出现半个假区间。
 - [ ] **不宽容隐式天花板**：`^0.1.0` 配 0.2 宿主被判不兼容（与宿主闸门一致）。若以后想改成「警告但不拦截」，必须同时改 `lib/compat.js` 与安装预检，否则两边打脸。
 
 ## 7. 新 session 开场清单

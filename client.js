@@ -607,19 +607,38 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The row badge marks problems, not the normal case: compatible is the
-     * overwhelming majority, so a green tick on every row would be noise.
-     * Only a confirmed incompatible plugin gets flagged; unknown stays silent
-     * in the row and explains itself in the expanded detail line.
+     * The row badge names the problem instead of labelling it: a confirmed
+     * incompatible plugin shows the host range it fails, in red, the way the
+     * market card does (DSH >=0.2.3-alpha.4 <0.2.4). Compatible rows are the
+     * overwhelming majority and stay silent; unknown stays silent too and
+     * explains itself in the expanded detail line, because an unreadable
+     * manifest must not look like a warning.
+     *
+     * Pure, so test/compat-ui.test.mjs can pin it against the real host
+     * verdict shape. An empty string means: draw nothing.
+     */
+    function compatBadgeText(verdict) {
+      if (verdict === null || verdict === undefined) return ''
+      if (verdict.status !== 'incompatible') return ''
+      const requirement = typeof verdict.requirement === 'string' ? verdict.requirement.trim() : ''
+      if (requirement === '') return ''
+      // The host joins several declarations with the intersection sign;
+      // inside a pill the npm spelling (space-separated comparators) reads
+      // better and means the same thing. The exact form stays in the tip.
+      return 'DSH ' + requirement.replace(/\s*∩\s*/g, ' ')
+    }
+    /**
+     * Only a confirmed incompatible row is flagged, and the flag carries its
+     * own reason: the host range the plugin does not satisfy.
      */
     function CompatChip(props) {
       const { verdict, hostVersion, t } = props
-      if (verdict === null || verdict === undefined) return null
-      if (verdict.status !== 'incompatible') return null
+      const badge = compatBadgeText(verdict)
+      if (badge === '') return null
       return h('span', {
         className: 'ps-flag ps-flag-compat is-bad',
         title: compatTitle(verdict, hostVersion, t),
-      }, t('compat.bad'))
+      }, badge)
     }
 
     /** Human-readable reason line for a row's compatibility state. */
@@ -1911,6 +1930,7 @@ aiReviewing
   --ps-accent: #C3A161;
   --ps-accent-ink: #17130C;
   --ps-error: #C97B6B;
+  --ps-compat-bad: #F25A5A;
   --ps-warn: #C9A96B;
   --ps-ok: #8FA47E;
 }
@@ -1926,6 +1946,7 @@ aiReviewing
   --ps-accent: #7A5B24;
   --ps-accent-ink: #FBF6E9;
   --ps-error: #9C4534;
+  --ps-compat-bad: #C0362C;
   --ps-warn: #7E5F24;
   --ps-ok: #4E6B44;
 }
@@ -2435,12 +2456,19 @@ aiReviewing
    normal case, and never for unknown — an unreadable manifest must not look
    like a warning. */
 .ps-flag-compat.is-bad {
-  color: var(--ps-error);
-  border-color: var(--ps-error);
+  color: var(--ps-compat-bad);
+  border-color: var(--ps-compat-bad);
+  font-family: var(--ps-mono);
+  font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   text-transform: none;
-  letter-spacing: 0.02em;
   border-radius: 999px;
+  padding: 0 5px;
+  white-space: nowrap;
+  max-width: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ps-compat-note {
   margin: 6px 16px 0;
