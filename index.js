@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { searchCatalog } from './lib/search.js'
+import { hostVersionOnce } from './lib/host-version.js'
 import { REFINE_CANDIDATES, memoizeRefine, refineSearch } from './lib/refine.js'
 
 export const name = 'dsh-market-dog'
@@ -26,6 +27,8 @@ const CATALOG_TOTAL_TIMEOUT_MS = 10 * 60 * 1000
 const CATALOG_RETRIES = 2
 const MAX_CATALOG_BYTES = 64 * 1024 * 1024
 const CACHE_FORMAT = 1
+/** npm registry used for compatibility manifest lookups. */
+const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org'
 const MAX_DESCRIPTION = 2000
 /* Panel bodies are a few hundred bytes; the cap only rejects absurd clients. */
 const MAX_BODY_BYTES = 64 * 1024
@@ -240,6 +243,23 @@ function resolveCachePath(ctx, config) {
   return join(homedir(), '.dsh', 'market-dog', 'catalog.json')
 }
 
+/** Where the compatibility manifest facts live (never the verdicts: those are host-version dependent). */
+function resolveCompatCachePath(ctx, config) {
+  if (typeof config.compatFile === 'string' && config.compatFile !== '') return config.compatFile
+  try {
+    const dshHomePath = typeof ctx?.get === 'function' ? ctx.get('dshHomePath') : undefined
+    if (typeof dshHomePath === 'function') return dshHomePath('market-dog', 'compat.json')
+  } catch {}
+  return join(homedir(), '.dsh', 'market-dog', 'compat.json')
+}
+
+/** Only an absolute http(s) registry is accepted; anything else keeps the default. */
+function normalizeRegistry(value) {
+  if (typeof value !== 'string') return DEFAULT_NPM_REGISTRY
+  const trimmed = value.trim().replace(/\/+$/u, '')
+  return /^https?:\/\//u.test(trimmed) ? trimmed : DEFAULT_NPM_REGISTRY
+}
+
 async function readDiskCatalog(cachePath) {
   if (typeof cachePath !== 'string' || cachePath === '') return null
   try {
@@ -395,6 +415,15 @@ function fetchCatalog(url, options = {}) {
     return Promise.resolve(catalogCache.catalog)
   }
   return ensureCatalog(url, options)
+}
+
+/** The running DSH version, resolved once per process (see lib/host-version.js). */
+function hostOf(settings, ctx) {
+  return hostVersionOnce({
+    ctx,
+    configVersion: settings.hostVersion !== '' ? settings.hostVersion : undefined,
+    pluginUrl: import.meta.url,
+  })
 }
 
 function categoryList(catalog, lang) {
@@ -580,16 +609,25 @@ async function runInstalled(body, config, lang, ctx) {
   return { names, fetchedAt: new Date().toISOString() }
 }
 
-async function runMeta(body, config, lang) {
+async function runMeta(body, config, lang, ctx) {
+  // The panel needs the host version for the compatibility filter's label, and
+  // for the honest "unknown" state when no layout let us read it.
+  const host = hostOf(config, ctx)
+  const compatInfo = {
+    hostVersion: host.version,
+    hostSource: host.source,
+    compatAvailable: config.compatEnabled !== false,
+  }
   if (body.refresh === true) {
     // explicit ⟳: start (or join) the background job and answer now; the
     // panel follows up with refresh-status and refetches meta when it lands.
     startRefreshJob(config.catalogUrl, { cachePath: config.cachePath, logger: config.logger })
     const current = catalogCache.catalog !== null && catalogCache.url === config.catalogUrl ? catalogCache.catalog : null
     if (current === null) {
-      return { updated: null, count: 0, catalogUrl: config.catalogUrl, fetchedAt: 0, stale: true, refreshing: true, categories: [] }
+      return { ...compatInfo, updated: null, count: 0, catalogUrl: config.catalogUrl, fetchedAt: 0, stale: true, refreshing: true, categories: [] }
     }
     return {
+      ...compatInfo,
       updated: current.updated,
       count: current.count,
       catalogUrl: current.url,
@@ -601,6 +639,7 @@ async function runMeta(body, config, lang) {
   }
   const catalog = await fetchCatalog(config.catalogUrl, { refresh: false, cachePath: config.cachePath, logger: config.logger })
   return {
+    ...compatInfo,
     updated: catalog.updated,
     count: catalog.count,
     catalogUrl: catalog.url,
@@ -630,6 +669,12 @@ export function apply(ctx, config = {}) {
       ? config.catalogUrl
       : DEFAULT_CATALOG_URL,
     cachePath: resolveCachePath(ctx, config),
+    compatCachePath: resolveCompatCachePath(ctx, config),
+    npmRegistry: normalizeRegistry(config.npmRegistry),
+    // Compatibility lookup is on by default; `compat: false` is the kill switch
+    // for a profile that never wants the registry fan-out.
+    compatEnabled: config.compat !== false,
+    hostVersion: typeof config.hostVersion === 'string' ? config.hostVersion.trim() : '',
     logger: typeof ctx.logger === 'object' && ctx.logger !== null ? ctx.logger : undefined,
   }
   // Warm the cache at startup so the first search usually hits memory.
@@ -667,7 +712,7 @@ export function apply(ctx, config = {}) {
           : action === 'refine'
             ? await runRefine(body, settings, lang, ctx)
             : action === 'meta'
-              ? await runMeta(body, settings, lang)
+              ? await runMeta(body, settings, lang, ctx)
               : action === 'refresh-status'
                 ? runRefreshStatus(lang)
                 : action === 'installed'
