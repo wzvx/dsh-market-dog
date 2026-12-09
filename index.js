@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 import { searchCatalog } from './lib/search.js'
 import { hostVersionOnce } from './lib/host-version.js'
+import { COMPAT_BATCH_LIMIT, ManifestIndex } from './lib/compat-store.js'
+import { deriveHostCompatibility } from './lib/compat.js'
 import { REFINE_CANDIDATES, memoizeRefine, refineSearch } from './lib/refine.js'
 
 export const name = 'dsh-market-dog'
@@ -51,6 +53,7 @@ const MESSAGES = {
     'ai-unavailable': '还没有可用的模型——AI 精排需要 DSH 里已配置的默认模型。',
     'ai-failed': 'AI 这次没有给出可用的排序，结果仍按本地顺序展示。',
     'forbidden': '请求来源不受信任。',
+    'invalid-names': '要检测的插件名列表不对，请重试。',
     internal: 'Market Dog 处理请求失败。',
   },
   en: {
@@ -67,6 +70,7 @@ const MESSAGES = {
     'ai-unavailable': 'No model is configured in DSH yet — AI refine needs the default model.',
     'ai-failed': 'The model did not return a usable ranking — the local order stands.',
     forbidden: 'Untrusted request origin.',
+    'invalid-names': 'The list of plugin names to check is not valid.',
     internal: 'Market Dog failed to handle the request.',
   },
 }
@@ -650,6 +654,55 @@ async function runMeta(body, config, lang, ctx) {
   }
 }
 
+/**
+ * Compatibility verdicts for the rows the panel is showing right now.
+ *
+ * A separate endpoint on purpose: the search must answer at dictionary speed,
+ * and reading manifests is a bounded side quest. `unknown` is returned rather
+ * than guessed whenever a manifest is missing, unreadable, or declares
+ * nothing — and the panel never hides a row on `unknown`.
+ */
+async function runCompat(body, config, lang, ctx) {
+  const raw = Array.isArray(body.names) ? body.names : null
+  if (raw === null || raw.length === 0 || raw.length > COMPAT_BATCH_LIMIT
+    || !raw.every((name) => typeof name === 'string' && name.trim() !== '')) {
+    throw new ScoutError('invalid-input', messageFor(lang, 'invalid-names'))
+  }
+  const names = [...new Set(raw.map((name) => name.trim()))]
+  const host = hostOf(config, ctx)
+  if (config.compatEnabled === false) {
+    return { hostVersion: host.version, hostSource: host.source, verdicts: {} }
+  }
+  const catalog = await fetchCatalog(config.catalogUrl, { refresh: false, cachePath: config.cachePath, logger: config.logger })
+  const byName = new Map()
+  for (const plugin of catalog.plugins) {
+    if (plugin !== null && typeof plugin === 'object' && typeof plugin.name === 'string' && !byName.has(plugin.name)) {
+      byName.set(plugin.name, plugin)
+    }
+  }
+  const unknown = (basis) => ({ status: 'unknown', basis, requirement: null, declarations: [] })
+  const lookups = []
+  for (const name of names) {
+    const plugin = byName.get(name)
+    if (plugin === undefined || typeof plugin.npm !== 'string' || plugin.npm === '') continue
+    lookups.push({ name, package: plugin.npm, version: typeof plugin.version === 'string' ? plugin.version : '' })
+  }
+  const found = lookups.length > 0 ? await config.compatIndex.lookup(lookups, { registry: config.npmRegistry }) : new Map()
+  const verdicts = {}
+  for (const name of names) {
+    const plugin = byName.get(name)
+    if (plugin === undefined) { verdicts[name] = unknown('unavailable'); continue }
+    if (typeof plugin.npm !== 'string' || plugin.npm === '') { verdicts[name] = unknown('no-npm'); continue }
+    const hit = found.get(name)
+    const facts = hit !== undefined && hit !== null ? hit.facts : null
+    const verdict = deriveHostCompatibility(facts, host.version)
+    verdicts[name] = facts === null
+      ? { ...verdict, retryAfterMs: hit?.retryAfterMs ?? 0 }
+      : verdict
+  }
+  return { hostVersion: host.version, hostSource: host.source, verdicts }
+}
+
 /** Cheap status probe for the background refresh job (no catalog touch). */
 function runRefreshStatus(lang) {
   const failed = !refreshJob.running && refreshJob.errorCode !== ''
@@ -664,6 +717,11 @@ function runRefreshStatus(lang) {
 
 export function apply(ctx, config = {}) {
   // config.catalogUrl: optional override for the market catalog endpoint.
+  // config.npmRegistry: manifest registry for compatibility lookups.
+  // config.compat: false disables the compatibility side quest entirely.
+  // config.hostVersion: override for embedders the resolver cannot read.
+  const compatIndex = new ManifestIndex({ cacheFile: resolveCompatCachePath(ctx, config) })
+  const host = hostOf({ hostVersion: typeof config.hostVersion === 'string' ? config.hostVersion.trim() : '' }, ctx)
   const settings = {
     catalogUrl: typeof config.catalogUrl === 'string' && /^https?:\/\//u.test(config.catalogUrl)
       ? config.catalogUrl
@@ -674,11 +732,19 @@ export function apply(ctx, config = {}) {
     // Compatibility lookup is on by default; `compat: false` is the kill switch
     // for a profile that never wants the registry fan-out.
     compatEnabled: config.compat !== false,
-    hostVersion: typeof config.hostVersion === 'string' ? config.hostVersion.trim() : '',
+    hostVersion: host.version !== null ? host.version : '',
+    hostSource: host.source,
+    compatIndex,
     logger: typeof ctx.logger === 'object' && ctx.logger !== null ? ctx.logger : undefined,
   }
   // Warm the cache at startup so the first search usually hits memory.
   fetchCatalog(settings.catalogUrl, { cachePath: settings.cachePath, logger: settings.logger }).catch(() => {})
+
+  // The manifest index owns a debounced disk write; unmount must flush it, or
+  // a plugin toggle silently loses what the panel already paid the registry for.
+  ctx.effect(() => () => {
+    compatIndex.dispose().catch(() => {})
+  }, 'market-dog: compat index')
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
@@ -702,7 +768,7 @@ export function apply(ctx, config = {}) {
         }
         const pathname = new URL(req.url ?? '/', 'http://dsh.internal').pathname
         const action = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : ''
-        if (action !== 'search' && action !== 'refine' && action !== 'meta' && action !== 'install' && action !== 'installed' && action !== 'refresh-status') {
+        if (action !== 'search' && action !== 'refine' && action !== 'meta' && action !== 'install' && action !== 'installed' && action !== 'compat' && action !== 'refresh-status') {
           sendJson(res, 404, { ok: false, error: { code: 'not-found', message: messageFor(lang, 'unknown-action') } })
           return
         }
@@ -717,7 +783,9 @@ export function apply(ctx, config = {}) {
                 ? runRefreshStatus(lang)
                 : action === 'installed'
                   ? await runInstalled(body, settings, lang, ctx)
-                  : await runInstall(body, settings, lang, ctx)
+                  : action === 'compat'
+                    ? await runCompat(body, settings, lang, ctx)
+                    : await runInstall(body, settings, lang, ctx)
         sendJson(res, 200, { ok: true, result })
       } catch (err) {
         const code = typeof err?.code === 'string' && err.code !== '' ? err.code : 'internal'
