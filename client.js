@@ -7,6 +7,7 @@
  * be compared vertically. No card grid, no hero, no entrance animation.
  */
 
+try {
 window.__ModuleLoader__.load({
   id: 'dsh-market-dog',
   factory(require) {
@@ -34,7 +35,11 @@ window.__ModuleLoader__.load({
     const CATEGORY_VISIBLE = 7
     const UPDATED_WINDOWS = [7, 30, 90]
     const STAR_THRESHOLDS = [10, 100, 1000]
-    const EMPTY_FILTERS = { category: '', updatedWithin: 0, starsMin: 0, capabilities: [] }
+    /* One compat batch is capped by the host route (64 names); the panel page
+       is bigger, so verdicts are requested in chunks. */
+    const COMPAT_BATCH = 64
+    const COMPAT_MODES = ['all', 'hide', 'only']
+    const EMPTY_FILTERS = { category: '', updatedWithin: 0, starsMin: 0, capabilities: [], compat: 'all' }
     /* AI refine answers are cached per (catalog revision, query, filters, lang);
        a small FIFO cap keeps the memory footprint negligible. */
     const REFINE_CACHE_LIMIT = 20
@@ -87,6 +92,22 @@ window.__ModuleLoader__.load({
       'filters.browseHint': 'Double-click to browse this category by downloads',
       'filters.updated': 'Updated',
       'filters.stars': 'Stars',
+      'filters.compat': 'Compatibility',
+      'compat.all': 'All',
+      'compat.hide': 'Hide broken',
+      'compat.only': 'Compatible only',
+      'compat.ok': 'Compatible',
+      'compat.bad': 'Incompatible',
+      'compat.checking': 'Checking compatibility\u2026',
+      'compat.hidden': 'Hid {n} result(s) incompatible with DSH {v}. Results with no declared requirement stay visible.',
+      'compat.hiddenIncomplete': 'Hid {n} result(s) incompatible with DSH {v}; {m} more could not be confirmed and stay visible.',
+      'compat.hostUnknown': 'DSH version unknown',
+      'compat.req': 'Host requirement: {r}',
+      'compat.undeclared': 'No host requirement declared',
+      'compat.skipped': 'Not checked (no npm package)',
+      'compat.unavailable': 'Host requirement unknown',
+      'compat.allHidden': 'Nothing on this page fits this DSH',
+      'compat.allHidden': 'Nothing on this page fits this DSH',
       'filters.capabilities': 'Capabilities',
       'filters.all': 'All',
       'filters.more': 'More ({n})',
@@ -165,6 +186,22 @@ window.__ModuleLoader__.load({
       'filters.browseHint': '双击按下载量浏览该分类全部插件',
       'filters.updated': '更新时间',
       'filters.stars': 'Star 数',
+      'filters.compat': '兼容性',
+      'compat.all': '全部',
+      'compat.hide': '隐藏不兼容',
+      'compat.only': '只看兼容',
+      'compat.ok': '兼容',
+      'compat.bad': '不兼容',
+      'compat.checking': '正在检测兼容性\u2026',
+      'compat.hidden': '已隐藏 {n} 个与 DSH {v} 不兼容的结果；未声明要求的仍会显示。',
+      'compat.hiddenIncomplete': '已隐藏 {n} 个与 DSH {v} 不兼容的结果；另有 {m} 个暂时无法确认，仍会显示。',
+      'compat.hostUnknown': '宿主版本未知',
+      'compat.req': '宿主要求：{r}',
+      'compat.undeclared': '未声明宿主要求',
+      'compat.skipped': '未检测（无 npm 包）',
+      'compat.unavailable': '宿主要求未知',
+      'compat.allHidden': '本页结果都与当前 DSH 不兼容',
+      'compat.allHidden': '本页结果都与当前 DSH 不兼容',
       'filters.capabilities': '权限',
       'filters.all': '全部',
       'filters.more': '更多 ({n})',
@@ -272,6 +309,8 @@ window.__ModuleLoader__.load({
           category: typeof parsed.category === 'string' ? parsed.category : '',
           updatedWithin: UPDATED_WINDOWS.includes(parsed.updatedWithin) ? parsed.updatedWithin : 0,
           starsMin: STAR_THRESHOLDS.includes(parsed.starsMin) ? parsed.starsMin : 0,
+          // A stored mode from an older build must not silently narrow results.
+          compat: COMPAT_MODES.includes(parsed.compat) ? parsed.compat : 'all',
           capabilities,
         }
       } catch {
@@ -545,6 +584,60 @@ window.__ModuleLoader__.load({
       return row === undefined ? null : row.count
     }
 
+    /**
+     * The panel-side half of the compatibility filter. lib/compat.js owns the
+     * same rules on the host; the browser bundle cannot import it, so this is
+     * the mirrored copy and test/compat-ui.test.mjs pins them against each
+     * other with one shared table. The rule that must never drift: only a
+     * confirmed incompatible row is ever hidden, and nothing is hidden while
+     * the page still has verdicts in flight.
+     */
+    function filterByCompatLocal(entries, verdicts, mode) {
+      const list = Array.isArray(entries) ? entries : []
+      const table = verdicts !== null && typeof verdicts === 'object' ? verdicts : {}
+      if (mode !== 'hide' && mode !== 'only') return { visible: list, hidden: 0, pending: false }
+      const visible = []
+      let pending = false
+      for (const item of list) {
+        const name = item !== null && typeof item === 'object' && typeof item.name === 'string' ? item.name : ''
+        const verdict = name === '' ? undefined : table[name]
+        if (verdict === undefined || verdict === null) pending = true
+        const status = verdict !== null && typeof verdict === 'object' ? verdict.status : undefined
+        if (mode === 'hide' && status === 'incompatible') continue
+        if (mode === 'only' && status !== 'compatible') continue
+        visible.push(item)
+      }
+      return { visible, hidden: list.length - visible.length, pending }
+    }
+
+    /** The small row badge: only a definite verdict ever paints one. */
+    function CompatChip(props) {
+      const { verdict, hostVersion, t } = props
+      if (verdict === null || verdict === undefined) return null
+      if (verdict.status !== 'compatible' && verdict.status !== 'incompatible') return null
+      return h('span', {
+        className: 'ps-flag ps-flag-compat' + (verdict.status === 'incompatible' ? ' is-bad' : ''),
+        title: compatTitle(verdict, hostVersion, t),
+      }, t(verdict.status === 'incompatible' ? 'compat.bad' : 'compat.ok'))
+    }
+
+    /** Human-readable reason line for a row's compatibility state. */
+    function compatTitle(verdict, hostVersion, t) {
+      if (verdict === undefined || verdict === null) return t('compat.checking')
+      const declarations = Array.isArray(verdict.declarations) ? verdict.declarations : []
+      const detail = declarations
+        .map((item) => (item.kind === 'engine'
+          ? 'engines.dsh: ' + String(item.range)
+          : String(item.package || 'peer') + ': ' + String(item.range)))
+        .join('\n')
+      if (verdict.status === 'compatible') return t('compat.ok') + (hostVersion ? ' (DSH ' + hostVersion + ')' : '') + (detail === '' ? '' : '\n' + detail)
+      if (verdict.status === 'incompatible') return t('compat.bad') + (hostVersion ? ' (DSH ' + hostVersion + ')' : '') + (detail === '' ? '' : '\n' + detail)
+      if (verdict.basis === 'undeclared') return t('compat.undeclared')
+      if (verdict.basis === 'no-npm') return t('compat.skipped')
+      if (verdict.basis === 'host-unknown') return t('compat.hostUnknown')
+      return t('compat.unavailable')
+    }
+
     /* ------------------------------------------------------------------ */
     /* icons                                                              */
     /* ------------------------------------------------------------------ */
@@ -589,7 +682,7 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     function ResultRow(props) {
-      const { entry, index, lang, selected, copied, t, onSelect, onCopy, installState, onInstall, onPreview, aiPick } = props
+      const { entry, index, lang, selected, copied, t, onSelect, onCopy, installState, onInstall, onPreview, aiPick, compat, hostVersion } = props
       const key = entryKey(entry)
       const installInfo = installState !== null && typeof installState === 'object' ? installState : null
       const installStatus = installInfo !== null && typeof installInfo.status === 'string' ? installInfo.status : 'idle'
@@ -625,6 +718,7 @@ window.__ModuleLoader__.load({
               onClick: (event) => event.stopPropagation(),
             }, entry.name),
             entry.deprecated === true ? h('span', { className: 'ps-flag' }, t('card.deprecated')) : null,
+            h(CompatChip, { key: 'compat', verdict: compat, hostVersion, t }),
             isAuthorPlugin(entry) ? h('span', { className: 'ps-author', title: t('card.authorTitle') }, t('card.author')) : null,
             entry.popularFallback === true ? h('span', { className: 'ps-flag ps-flag-popular', title: t('ai.fallbackTitle') }, t('ai.fallback')) : null,
             aiPick !== undefined ? h('span', { className: 'ps-ai-pick', title: aiPick.why === '' ? t('ai.badge') : aiPick.why }, t('ai.badge')) : null,
@@ -681,6 +775,11 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ps-detail-meta' },
               h('span', null, versionText(entry)),
               h('span', { className: 'ps-detail-dot' }, '·'),
+              h('span', { title: compatTitle(compat, hostVersion, t) }, compat !== null && compat !== undefined && typeof compat.requirement === 'string' && compat.requirement !== ''
+                ? t('compat.req').replace('{r}', compat.requirement)
+                : (compat?.basis === 'undeclared'
+                  ? t('compat.undeclared')
+                  : (compat?.basis === 'no-npm' ? t('compat.skipped') : (compat?.basis === 'host-unknown' ? t('compat.hostUnknown') : t('compat.unavailable'))))),
               h('span', null, `${t('card.added')} ${typeof entry.added === 'string' ? shortDate(entry.added) : '—'}`),
             ),
             h('div', { className: 'ps-detail-links' },
@@ -776,6 +875,10 @@ window.__ModuleLoader__.load({
       const [installs, setInstalls] = useState({})
       const [preview, setPreview] = useState(null)
       const [installed, setInstalled] = useState(null)
+      /* Verdicts arrive after the search does, keyed by catalog name. Appended
+         last so the render harness' state list keeps its order. */
+      const [verdicts, setVerdicts] = useState({})
+      const [compatBusy, setCompatBusy] = useState(false)
 
       const abortRef = useRef(null)
       const searchSeq = useRef(0)
@@ -839,6 +942,9 @@ window.__ModuleLoader__.load({
           setResults(result)
           setPhase('done')
           setRefreshing(false)
+          // Compatibility is a side quest: the list is already on screen, and
+          // badges (and any hiding) land as the batches come back.
+          requestCompat(result, sequence, controller.signal)
           writeStored(STORAGE_DESCRIPTION, nextText)
           writeStored(STORAGE_FILTERS, JSON.stringify(nextFilters))
           aiSeq.current += 1
@@ -1118,7 +1224,7 @@ window.__ModuleLoader__.load({
       }
 
       const resetFilters = () => {
-        const next = { category: '', updatedWithin: 0, starsMin: 0, capabilities: [] }
+        const next = { category: '', updatedWithin: 0, starsMin: 0, capabilities: [], compat: 'all' }
         setFilters(next)
         setSelected('')
         runSearch({ filters: next })
@@ -1172,6 +1278,49 @@ window.__ModuleLoader__.load({
           })
       }
 
+      /**
+       * Ask the host what the running DSH can actually run, in route-sized
+       * batches, and paint the badges as each batch lands. A failure here is
+       * invisible on purpose: an unbadged row is honest, a broken list is not.
+       */
+      function requestCompat(result, sequence, signal) {
+        const rows = Array.isArray(result?.entries) ? result.entries : []
+        const names = []
+        const seen = new Set()
+        for (const row of rows) {
+          const name = row !== null && typeof row.name === 'string' ? row.name : ''
+          if (name === '' || seen.has(name)) continue
+          seen.add(name)
+          names.push(name)
+        }
+        if (names.length === 0) {
+          setVerdicts({})
+          setCompatBusy(false)
+          return
+        }
+        setVerdicts({})
+        setCompatBusy(true)
+        void (async () => {
+          const collected = {}
+          for (let start = 0; start < names.length; start += COMPAT_BATCH) {
+            const batch = names.slice(start, start + COMPAT_BATCH)
+            if (sequence !== searchSeq.current) return
+            try {
+              const answer = await fetchApi('compat', { names: batch }, lang, signal)
+              const table = answer !== null && typeof answer === 'object' && answer.verdicts !== null && typeof answer.verdicts === 'object'
+                ? answer.verdicts
+                : {}
+              for (const key of Object.keys(table)) collected[key] = table[key]
+            } catch {
+              /* registry down, mirror blocked, aborted: leave the rows unbadged */
+            }
+            if (sequence !== searchSeq.current) return
+            setVerdicts({ ...collected })
+          }
+          setCompatBusy(false)
+        })()
+      }
+
       const entries = results !== null && Array.isArray(results.entries) ? results.entries : []
       const facets = results !== null && results.facets !== null && typeof results.facets === 'object'
         ? results.facets
@@ -1187,6 +1336,7 @@ window.__ModuleLoader__.load({
       const activeFilterCount = (filters.category === '' ? 0 : 1)
         + (filters.updatedWithin > 0 ? 1 : 0)
         + (filters.starsMin > 0 ? 1 : 0)
+        + (compatMode !== 'all' ? 1 : 0)
       const aiPicks = aiState !== null && Array.isArray(aiState.picks) ? aiState.picks : []
       const aiPickMap = new Map()
       aiPicks.forEach((pick, position) => {
@@ -1205,6 +1355,26 @@ window.__ModuleLoader__.load({
         entries.forEach((entry) => (aiPickMap.has(entry.name) ? picked : rest).push(entry))
         picked.sort((a, b) => aiPickMap.get(a.name).rank - aiPickMap.get(b.name).rank)
         return picked.concat(rest)
+      })()
+
+      /* Compatibility is judged against the running host; when no layout let
+         us read that version, the filter is not offered at all. */
+      const hostVersion = typeof meta?.hostVersion === 'string' && meta.hostVersion !== '' ? meta.hostVersion : null
+      const compatMode = filters.compat === 'hide' || filters.compat === 'only' ? filters.compat : 'all'
+      const compatView = filterByCompatLocal(displayEntries, verdicts, compatMode)
+      const visibleEntries = compatView.visible
+      const compatCounts = (() => {
+        let ok = 0
+        let bad = 0
+        let unknown = 0
+        for (const row of displayEntries) {
+          const name = row !== null && typeof row.name === 'string' ? row.name : ''
+          const status = name === '' ? undefined : verdicts[name]?.status
+          if (status === 'compatible') ok += 1
+          else if (status === 'incompatible') bad += 1
+          else unknown += 1
+        }
+        return { ok, bad, unknown, total: displayEntries.length }
       })()
 
       const metaText = meta === null
@@ -1429,6 +1599,26 @@ window.__ModuleLoader__.load({
           }, t('error.retry')),
         )
 
+      const compatOptions = [
+        { id: 'all', label: t('compat.all'), count: compatCounts.total },
+        { id: 'hide', label: t('compat.hide'), count: compatCounts.total - compatCounts.bad },
+        { id: 'only', label: t('compat.only'), count: compatCounts.ok },
+      ]
+
+      const compatNote = compatMode === 'all' || entries.length === 0
+        ? null
+        : h('div', { className: 'ps-compat-note', role: 'status' },
+          compatView.pending && compatBusy
+            ? t('compat.checking')
+            : (compatCounts.unknown > 0
+              ? t('compat.hiddenIncomplete')
+                .replace('{n}', String(compatView.hidden))
+                .replace('{v}', hostVersion ?? '\u2014')
+                .replace('{m}', String(compatCounts.unknown))
+              : t('compat.hidden')
+                .replace('{n}', String(compatView.hidden))
+                .replace('{v}', hostVersion ?? '\u2014')))
+
       let content = null
       if (phase === 'idle') {
         content = h('section', { className: 'ps-empty' },
@@ -1452,14 +1642,25 @@ window.__ModuleLoader__.load({
             ),
           ),
         )
+      } else if (entries.length > 0 && visibleEntries.length === 0 && !compatView.pending) {
+        content = h('section', { className: 'ps-empty' },
+          h('div', { className: 'ps-empty-main' },
+            h('h2', { className: 'ps-empty-title' }, t('compat.allHidden')),
+            h('p', { className: 'ps-empty-body' }, t('compat.hidden')
+              .replace('{n}', String(compatView.hidden))
+              .replace('{v}', hostVersion ?? '\u2014')),
+          ),
+        )
       } else if (entries.length > 0 && !aiReviewing) {
         content = h('ul', { className: 'ps-list' },
-          displayEntries.map((entry, index) => h(ResultRow, {
+          visibleEntries.map((entry, index) => h(ResultRow, {
             key: entryKey(entry),
             entry,
             index,
             lang,
             t,
+            compat: verdicts[entry.name] ?? null,
+            hostVersion,
             selected: selected === entryKey(entry),
             copied: copied === entryKey(entry),
             installState: installs[entryKey(entry)] ?? (
@@ -1565,12 +1766,20 @@ aiReviewing
                 filterGroup('stars', t('filters.stars'), starOptions,
                   (id) => String(filters.starsMin) === id,
                   (id) => applyFilters({ starsMin: Number(id) })),
+                hostVersion === null
+                  ? h('div', { className: 'ps-group', key: 'compat' },
+                    h('span', { className: 'ps-group-label' }, t('filters.compat')),
+                    h('span', { className: 'ps-compat-hint' }, t('compat.hostUnknown')))
+                  : filterGroup('compat', t('filters.compat') + ' · DSH ' + hostVersion, compatOptions,
+                    (id) => compatMode === id,
+                    (id) => applyFilters({ compat: id })),
               ),
             ),
             h('main', { className: `ps-results${busy ? ' is-busy' : ''}`, onScroll: flashScroll },
               errorBox,
               toolbar,
               aiNote,
+              compatNote,
               showColumns ? h(ColumnHeader, { t }) : null,
               content,
             ),
@@ -2216,6 +2425,31 @@ aiReviewing
   padding: 0 6px;
 }
 .ps-flag-popular { color: var(--ps-ink-3); }
+/* Compatibility badges: a definite verdict only. Unknown states stay silent in
+   the row and speak in the expanded detail line, so an unreadable manifest
+   never looks like a warning. */
+.ps-flag-compat {
+  color: color-mix(in oklab, var(--ps-accent) 70%, var(--ps-ink));
+  border-radius: 999px;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+.ps-flag-compat.is-bad {
+  color: var(--ps-error);
+  border-color: var(--ps-error);
+  font-weight: 600;
+}
+.ps-compat-note {
+  margin: 6px 16px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ps-ink-3);
+}
+.ps-compat-hint {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ps-ink-3);
+}
 .ps-ai-pick {
   flex: 0 0 auto;
   font-size: 10px;
@@ -2799,3 +3033,8 @@ aiReviewing
     }
   },
 })
+} catch (error) {
+  /* 宿主在插件关→开时会在同一个全局作用域重复 eval 这份 bundle。
+     重复注册是预期结果，必须吞掉；其它错误原样抛出，别把面板静默杀死。 */
+  if (!/duplicate factory registration/iu.test(String(error === null || error === undefined ? error : error.message))) throw error
+}
