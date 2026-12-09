@@ -127,7 +127,8 @@ test('compat 路由：兼容 / 不兼容 / 无 npm 包三种结果同时出现',
     assert.equal(result.verdicts.ghonly.basis, 'no-npm')
     assert.equal(result.verdicts.missing.status, 'unknown')
     assert.equal(result.verdicts.missing.basis, 'unavailable')
-    assert.deepEqual(registryHits, ['/pkg-ok/1.0.0', '/pkg-bad/2.0.0'])
+    // 并发抓取，顺序不固定：只断言"恰好打了这两个键"。
+    assert.deepEqual([...registryHits].sort(), ['/pkg-bad/2.0.0', '/pkg-ok/1.0.0'])
   } finally {
     await close()
   }
