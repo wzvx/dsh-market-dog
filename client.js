@@ -2492,8 +2492,25 @@ aiReviewing
   padding: 0 6px;
 }
 .ps-flag-popular { color: var(--ps-ink-3); }
-/* Name hit pinned above the filter rail: informational, not a warning. */
-.ps-flag-pinned { color: var(--ps-accent); }
+/* Row-reason chips: the name match and the AI pick share one pill geometry so
+   they read as one family — the name match is the quiet fact, the AI pick is
+   the coloured one. */
+.ps-flag-pinned {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  box-sizing: border-box;
+  color: var(--ps-ink-3);
+  border-color: var(--ps-hairline-strong);
+  font-family: var(--ps-mono);
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  border-radius: 999px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
 /* Compatibility badge: drawn only for a confirmed problem, never for the
    normal case, and never for unknown — an unreadable manifest must not look
    like a warning. */
@@ -2525,10 +2542,17 @@ aiReviewing
 }
 .ps-ai-pick {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  box-sizing: border-box;
+  font-family: var(--ps-mono);
   font-size: 10px;
+  line-height: 15px;
   letter-spacing: 0.04em;
   color: color-mix(in oklab, var(--ps-accent) 62%, var(--ps-ink));
-  border: 1px solid currentColor;
+  border: 1px solid color-mix(in oklab, var(--ps-accent) 55%, transparent);
+  background: color-mix(in oklab, var(--ps-accent) 14%, transparent);
   border-radius: 999px;
   padding: 0 6px;
   white-space: nowrap;
