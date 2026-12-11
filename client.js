@@ -87,6 +87,7 @@ window.__ModuleLoader__.load({
       'filters.reset': 'Reset',
       'filters.show': 'Filters',
       'filters.hide': 'Hide filters',
+      'ui.lang': 'en',
       'filters.resize': 'Drag to resize · double-click to reset',
       'filters.category': 'Category',
       'filters.browseHint': 'Double-click to browse this category by downloads',
@@ -181,6 +182,7 @@ window.__ModuleLoader__.load({
       'filters.reset': '重置',
       'filters.show': '筛选',
       'filters.hide': '收起筛选',
+      'ui.lang': 'zh',
       'filters.resize': '拖动调整宽度 · 双击恢复默认',
       'filters.category': '类别',
       'filters.browseHint': '双击按下载量浏览该分类全部插件',
@@ -875,8 +877,15 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     function ScoutPage({ t, localeSource }) {
-      const snapshot = useSyncExternalStore(localeSource.subscribe, localeSource.getSnapshot)
-      const lang = languageOf(localeCodeOf(snapshot))
+      /* Keep the subscription so a host language switch still re-renders, but
+         take the API language from the dictionary that is actually on screen:
+         the host locale store can report the system locale (zh) while the panel
+         renders English, which used to print Chinese labels inside the English
+         UI. */
+      const localeSnapshot = useSyncExternalStore(localeSource.subscribe, localeSource.getSnapshot)
+      const lang = t('ui.lang') === 'zh' ? 'zh'
+        : t('ui.lang') === 'en' ? 'en'
+          : languageOf(localeCodeOf(localeSnapshot))
       const scheme = useColorScheme()
 
       const [text, setText] = useState(() => readStored(STORAGE_DESCRIPTION, ''))
@@ -2310,8 +2319,9 @@ aiReviewing
 .ps-toolbar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 12px;
+  flex-wrap: nowrap;
+  container-type: inline-size;
   min-height: 56px;
   padding: 14px var(--ps-pad);
   font-family: var(--ps-mono);
@@ -2323,9 +2333,12 @@ aiReviewing
   display: flex;
   align-items: baseline;
   gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 11.5px;
   white-space: nowrap;
 }
+.ps-summary > * { flex: 0 0 auto; }
 .ps-summary b {
   font-size: 11.5px;
   font-weight: 600;
@@ -2336,6 +2349,14 @@ aiReviewing
 .ps-summary-sub::before { content: "/"; margin-right: 6px; color: var(--ps-hairline-strong); }
 .ps-summary-lead::before { content: none; }
 .ps-summary-live { color: var(--ps-accent); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+/* A single toolbar row: the secondary counts and the term chips step aside
+   before anything is allowed to wrap onto a second line. */
+@container (max-width: 880px) {
+  .ps-summary-sub { display: none; }
+}
+@container (max-width: 700px) {
+  .ps-terms { display: none; }
+}
 .ps-terms {
   display: flex;
   align-items: center;
