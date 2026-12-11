@@ -160,3 +160,24 @@ test('searchCatalog：投影形状是 UI 依赖的公共契约', () => {
   assert.equal(typeof first.description.en, 'string');
   assert.equal(typeof first.description.zh, 'string');
 });
+
+test('searchCatalog：输入完整插件名时，精确匹配不被筛选条件隐藏', () => {
+  const r = searchCatalog(catalog, 'dsh-zen-theme', { filters: { starsMin: 100 } });
+  assert.equal(r.entries[0].name, 'dsh-zen-theme');
+  assert.equal(r.entries[0].pinned, true);
+  assert.equal(r.pinnedCount, 1);
+  assert.ok(r.entries.slice(1).every((e) => (e.stars ?? 0) >= 100), '置顶之外的条目仍受筛选约束');
+});
+
+test('searchCatalog：精确名称命中排在相关性列表之前且不重复', () => {
+  const r = searchCatalog(catalog, 'dsh-market-dog', {});
+  assert.equal(r.entries[0].name, 'dsh-market-dog');
+  assert.equal(r.entries[0].pinned, true);
+  const names = r.entries.map((e) => e.name);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('searchCatalog：词语太短（不像插件名）时不置顶', () => {
+  const r = searchCatalog(catalog, '主题', {});
+  assert.equal(r.pinnedCount, 0);
+});

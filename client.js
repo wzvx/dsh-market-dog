@@ -136,6 +136,8 @@ window.__ModuleLoader__.load({
       'shots.next': 'Next',
       'shots.hint': '← → switch · Esc close',
       'card.deprecated': 'deprecated',
+      'card.pinned': 'exact name',
+      'card.pinnedTitle': 'Matched by plugin name, so the filters do not hide it.',
       'card.author': 'My work',
       'card.authorTitle': 'developed by me',
       'card.market': 'Listing',
@@ -228,6 +230,8 @@ window.__ModuleLoader__.load({
       'shots.next': '下一张',
       'shots.hint': '← → 切换 · Esc 关闭',
       'card.deprecated': '已停用',
+      'card.pinned': '精确匹配',
+      'card.pinnedTitle': '按插件名命中，已忽略筛选条件。',
       'card.author': 'My work',
       'card.authorTitle': 'developed by me',
       'card.market': '市场页',
@@ -738,6 +742,7 @@ window.__ModuleLoader__.load({
               onClick: (event) => event.stopPropagation(),
             }, entry.name),
             entry.deprecated === true ? h('span', { className: 'ps-flag' }, t('card.deprecated')) : null,
+            entry.pinned === true ? h('span', { className: 'ps-flag ps-flag-pinned', title: t('card.pinnedTitle') }, t('card.pinned')) : null,
             h(CompatChip, { key: 'compat', verdict: compat, hostVersion, t }),
             isAuthorPlugin(entry) ? h('span', { className: 'ps-author', title: t('card.authorTitle') }, t('card.author')) : null,
             entry.popularFallback === true ? h('span', { className: 'ps-flag ps-flag-popular', title: t('ai.fallbackTitle') }, t('ai.fallback')) : null,
@@ -2452,6 +2457,8 @@ aiReviewing
   padding: 0 6px;
 }
 .ps-flag-popular { color: var(--ps-ink-3); }
+/* Name hit pinned above the filter rail: informational, not a warning. */
+.ps-flag-pinned { color: var(--ps-accent); }
 /* Compatibility badge: drawn only for a confirmed problem, never for the
    normal case, and never for unknown — an unreadable manifest must not look
    like a warning. */
@@ -2683,7 +2690,7 @@ aiReviewing
   align-items: flex-start;
   justify-content: space-between;
   gap: 28px 48px;
-  padding: 56px var(--ps-pad) 24px;
+  padding: 56px calc(var(--ps-pad) + clamp(0px, 3.5vw, 56px)) 24px var(--ps-pad);
 }
 .ps-empty-main { flex: 1 1 320px; max-width: 560px; min-width: 0; }
 .ps-empty-aside { flex: 0 1 auto; max-width: min(420px, 100%); }
