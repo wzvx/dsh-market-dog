@@ -1412,9 +1412,18 @@ window.__ModuleLoader__.load({
         return { ok, bad, unknown, total: displayEntries.length }
       })()
 
-      const metaText = meta === null
+      /* The top bar only has room for a glance: exact date, entry count and
+         "cached copy" live in the tooltip instead of eating the search row. */
+      const metaUpdated = typeof meta?.updated === 'string' ? meta.updated : ''
+      const metaDateText = metaUpdated === ''
+        ? '—'
+        : shortDate(metaUpdated) === '—' ? metaUpdated.slice(0, 10) : shortDate(metaUpdated)
+      const metaShortText = meta === null
         ? t('meta.loading')
-        : `${typeof meta.updated === 'string' ? meta.updated : '—'} / ${formatNumber(meta.count)} ${t('meta.entries')}${meta.stale === true ? ` · ${t('meta.stale')}` : ''}`
+        : `${meta.count === null || meta.count === undefined ? '—' : formatCount(meta.count)} · ${metaDateText}`
+      const metaTitleText = meta === null
+        ? ''
+        : `${metaUpdated === '' ? '—' : metaUpdated} · ${formatNumber(meta.count)} ${t('meta.entries')}${meta.stale === true ? ` · ${t('meta.stale')}` : ''}${typeof meta.catalogUrl === 'string' && meta.catalogUrl !== '' ? `\n${meta.catalogUrl}` : ''}`
 
       const categoriesSource = facets.categories.length > 0
         ? facets.categories
@@ -1497,7 +1506,10 @@ window.__ModuleLoader__.load({
       )
 
       const catalogBlock = h('div', { className: 'ps-catalog' },
-        h('span', { className: 'ps-catalog-text', title: typeof meta?.catalogUrl === 'string' ? meta.catalogUrl : '' }, metaText),
+        meta !== null && meta.stale === true
+          ? h('span', { className: 'ps-catalog-dot', title: t('meta.stale'), 'aria-label': t('meta.stale') })
+          : null,
+        h('span', { className: 'ps-catalog-text', title: metaTitleText }, metaShortText),
         h('button', {
           className: 'ps-refresh',
           type: 'button',
@@ -2083,7 +2095,9 @@ aiReviewing
   cursor: pointer;
 }
 .ps-search-go:hover { background: var(--ps-accent); border-color: var(--ps-accent); color: var(--ps-accent-ink); }
-.ps-catalog { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.ps-catalog { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+/* Cached catalog: a quiet dot replaces the words "cached copy". */
+.ps-catalog-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--ps-warn); }
 .ps-catalog-text {
   font-family: var(--ps-mono);
   font-size: 10.9px;
