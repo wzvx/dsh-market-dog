@@ -2678,13 +2678,15 @@ aiReviewing
   .ps-results, .ps-row-action { transition: none; }
 }
 .ps-empty {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 48px;
-  align-items: start;
-  max-width: 880px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 28px 48px;
   padding: 56px var(--ps-pad) 24px;
 }
+.ps-empty-main { flex: 1 1 320px; max-width: 560px; min-width: 0; }
+.ps-empty-aside { flex: 0 1 auto; max-width: min(420px, 100%); }
 .ps-empty-title {
   margin: 0 0 10px;
   font-family: var(--ps-serif);
@@ -2704,7 +2706,7 @@ aiReviewing
   text-transform: uppercase;
   color: var(--ps-ink-3);
 }
-.ps-examples { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ps-hairline-strong); }
+.ps-examples { margin: 0; padding: 0; list-style: none; width: max-content; max-width: 100%; border-top: 1px solid var(--ps-hairline-strong); }
 .ps-example {
   display: flex;
   align-items: baseline;
@@ -2828,7 +2830,7 @@ aiReviewing
 .ps-error-retry:hover { background: var(--ps-error); color: var(--ps-bg); }
 @media (max-width: 1080px) {
   .ps-page { --ps-rail: min(var(--ps-rail-user, 228px), 244px); --ps-row: 34px minmax(0, 1fr) 72px 84px 88px; }
-  .ps-empty { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 40px; }
+  .ps-empty { gap: 28px; padding-top: 40px; }
 }
 @media (max-width: 860px) {
   .ps-top { position: static; grid-template-columns: minmax(0, 1fr); height: auto; }
