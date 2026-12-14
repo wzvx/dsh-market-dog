@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Market Dog",
-    "description": "Describe the plugin you want in one sentence. Market Dog extracts bilingual keywords, scores every catalog entry against them, and returns matches sorted by relevance or downloads, with keyword chips, categories and download counts so you can tell what a plugin actually does."
+    "description": "Market Dog, the plugin bloodhound: locate the right plugin from a one-sentence or keyword description. Supports AI reranking, exact matching and bilingual (Chinese/English) semantic matching; results sort by relevance or downloads and filter by category, update time, stars and compatibility."
   }
 }

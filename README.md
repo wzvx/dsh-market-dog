@@ -4,7 +4,7 @@
 
 插件市场的搜索只认关键词，插件名又几乎都是英文：想找「能让我把侧边栏图标拖动成自己的顺序」的插件，输入 *sidebar* 会出来上百个，还得逐个点开介绍才能判断是不是自己想要的。Market Dog 把这件事反过来做——你描述**要做什么**，它负责翻译成市场里的说法并排序。
 
-![Market Dog 空状态](docs/screenshots/empty.png)
+![Market Dog 空状态与筛选栏](docs/screenshots/filters-compat.png)
 
 ## 它做什么
 
@@ -39,7 +39,7 @@
 - 记住我的编码习惯和项目约定
 - 订阅 RSS 并每天推送摘要
 
-![搜索结果](docs/screenshots/results.png)
+![搜索结果：AI 精排与兼容性标注](docs/screenshots/search-ai-ranking.png)
 
 回车搜索、Shift+回车换行；描述、排序偏好、筛选条件都保存在本地，下次打开还在。目录可随时在右上角后台刷新，不卡列表。
 

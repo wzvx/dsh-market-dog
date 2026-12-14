@@ -1,6 +1,6 @@
 {
   "name": "dsh-market-dog",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "description": "Market Dog: describe the plugin you want in plain language. It extracts bilingual keywords, matches them against the DSH plugin catalog, and ranks the results by relevance or downloads.",
   "license": "MIT",
@@ -24,7 +24,8 @@
     "market-dog"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": ">=0.2.1-rc.5 <0.4.0-0"
   },
   "icon": "icon.svg",
   "exports": {
