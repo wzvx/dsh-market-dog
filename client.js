@@ -438,6 +438,19 @@ window.__ModuleLoader__.load({
       return `${entry.owner}/${entry.name}`
     }
 
+    /* Host install failures carry the whole pnpm log as the message. A result
+       row can only spare one clamped line, so flatten the whitespace and keep
+       the head plus the tail (the actual error usually sits at the end). */
+    const INSTALL_MESSAGE_MAX = 220
+    const INSTALL_MESSAGE_TAIL = 80
+
+    function shortInstallMessage(value) {
+      if (typeof value !== 'string') return ''
+      const flat = value.replace(/\s+/gu, ' ').trim()
+      if (flat.length <= INSTALL_MESSAGE_MAX) return flat
+      return `${flat.slice(0, INSTALL_MESSAGE_MAX - INSTALL_MESSAGE_TAIL - 2)} … ${flat.slice(-INSTALL_MESSAGE_TAIL)}`
+    }
+
     function copyText(value) {
       if (navigator.clipboard !== undefined && typeof navigator.clipboard.writeText === 'function') {
         return navigator.clipboard.writeText(value).catch(() => fallbackCopy(value))
@@ -712,7 +725,7 @@ window.__ModuleLoader__.load({
       const key = entryKey(entry)
       const installInfo = installState !== null && typeof installState === 'object' ? installState : null
       const installStatus = installInfo !== null && typeof installInfo.status === 'string' ? installInfo.status : 'idle'
-      const installMessage = installInfo !== null && typeof installInfo.message === 'string' ? installInfo.message : ''
+      const installMessage = installInfo !== null ? shortInstallMessage(installInfo.message) : ''
       const installLabel = installStatus === 'installed'
         ? t('card.installed')
         : installStatus === 'installing'
@@ -761,7 +774,9 @@ window.__ModuleLoader__.load({
           }${installStatus === 'installing' ? ' is-busy' : ''}${installStatus === 'failed' ? ' is-failed' : ''
           }`,
           type: 'button',
-          disabled: installStatus === 'installing',
+          /* 「已安装」是宿主 bundle 列表报出的状态，不是命令：再点一次过去会重新
+             跑 installBundle，把宿主那一整段 pnpm 日志倒进结果行。 */
+          disabled: installStatus === 'installing' || installStatus === 'installed',
           title: installMessage === '' ? undefined : installMessage,
           onClick: (event) => { event.stopPropagation(); onInstall(entry) },
         }, installLabel),
@@ -1281,6 +1296,11 @@ window.__ModuleLoader__.load({
         const key = entryKey(entry)
         const previous = installs[key]
         if (previous !== undefined && (previous.status === 'installing' || previous.status === 'installed')) return
+        // 结果行的「已安装」也可能来自宿主 listBundles（本会话没点过安装）：
+        // 那一次点击同样不能再去装一遍。index.js 侧还有第二道闸。
+        if (previous === undefined && installed !== null && (
+          installed.has(entry.name) || (typeof entry.npm === 'string' && installed.has(entry.npm))
+        )) return
         setInstalls((state) => ({ ...state, [key]: { status: 'installing', message: '' } }))
         fetchApi('install', { name: entry.name }, lang)
           .then((result) => {
@@ -2647,6 +2667,8 @@ aiReviewing
 .ps-row-action.is-done { background: var(--ps-accent); border-color: var(--ps-accent); color: var(--ps-accent-ink); }
 .ps-row-action.is-busy,
 .ps-row-action:disabled { cursor: progress; opacity: 0.6; }
+/* 已安装是终态，不是「正在装」：保持黄铜胶囊原样，光标也不装成可点。 */
+.ps-row-action.is-done:disabled { cursor: default; opacity: 1; }
 .ps-row-action.is-failed { color: var(--ps-error); border-color: var(--ps-error); }
 .ps-row-detail {
   grid-column: 2 / -1;

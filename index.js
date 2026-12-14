@@ -561,6 +561,31 @@ async function runInstall(body, config, lang, ctx) {
   if (manager === null || manager === undefined || typeof manager.installBundle !== 'function') {
     throw new ScoutError('install-unavailable', messageFor(lang, 'install-unavailable'))
   }
+  /* 已经装过的包不再触发 installBundle：宿主对「重复安装」的回答是把整段
+     pnpm 日志塞进 error.diagnostic，面板只能把它糊在结果行里。客户端的禁用
+     按钮是第一道闸，这里是不信任客户端的第二道。 */
+  if (typeof manager.listBundles === 'function') {
+    let installedNames = []
+    try {
+      installedNames = await installedBundleNames(manager, lang)
+    } catch {
+      installedNames = []
+    }
+    const npm = typeof entry.npm === 'string' ? entry.npm : ''
+    if (installedNames.includes(name) || (npm !== '' && installedNames.includes(npm))) {
+      return {
+        name,
+        spec,
+        changed: false,
+        application: 'noop',
+        bundle: null,
+        version: null,
+        pendingBuilds: [],
+        warnings: [],
+        error: null,
+      }
+    }
+  }
   let result
   try {
     result = await manager.installBundle(spec, { enabled: true })
@@ -587,16 +612,9 @@ async function runInstall(body, config, lang, ctx) {
   }
 }
 
-async function runInstalled(body, config, lang, ctx) {
-  let manager
-  try {
-    manager = ctx.get('pluginManager')
-  } catch {
-    manager = undefined
-  }
-  if (manager === null || manager === undefined || typeof manager.listBundles !== 'function') {
-    throw new ScoutError('install-unavailable', messageFor(lang, 'install-unavailable'))
-  }
+/* Bundle names the profile already has. Shared by the installed-list route and
+   the install route's idempotence guard so both answer from the same fact. */
+async function installedBundleNames(manager, lang) {
   let bundles
   try {
     bundles = await manager.listBundles()
@@ -610,6 +628,20 @@ async function runInstalled(body, config, lang, ctx) {
     if (bundle.installed === true && typeof bundle.name === 'string' && bundle.name !== '') names.push(bundle.name)
   }
   names.sort()
+  return names
+}
+
+async function runInstalled(body, config, lang, ctx) {
+  let manager
+  try {
+    manager = ctx.get('pluginManager')
+  } catch {
+    manager = undefined
+  }
+  if (manager === null || manager === undefined || typeof manager.listBundles !== 'function') {
+    throw new ScoutError('install-unavailable', messageFor(lang, 'install-unavailable'))
+  }
+  const names = await installedBundleNames(manager, lang)
   return { names, fetchedAt: new Date().toISOString() }
 }
 
