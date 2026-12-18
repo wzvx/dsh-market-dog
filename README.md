@@ -1,6 +1,4 @@
-[**简体中文**](README.md) | [English](README.en.md)
-
-![Market Dog — 用一句话描述你想要的插件](docs/screenshots/banner.png)
+**English** | [简体中文](README.zh-CN.md)
 
 <p align="center">
   <a href="https://www.npmjs.com/package/dsh-market-dog"><img src="https://img.shields.io/npm/v/dsh-market-dog.svg" alt="npm version"></a>
@@ -11,126 +9,126 @@
 
 ---
 
-## 1. 它是什么
+## 1. What it is
 
-Market Dog 是 DSH 插件市场的搜索插件：用一句话说出你想让插件帮你做什么，它就从市场目录里找出真正匹配的插件，并让你直接在列表里安装。
+Market Dog is a search plugin for the DSH plugin market. Describe in one sentence what you want a plugin to do, and it finds the plugins that actually fit from the public catalog, then lets you install them right from the results list.
 
-- **说需求，不必记插件名**：中文或英文写一段话即可，比如「把很长的聊天记录总结成要点」「让我可以把侧边栏图标拖动成自己的顺序」。
-- **中英双向匹配**：内置中英双语词义词典；中文描述能命中英文插件，英文描述也能找到中文插件。泛词权重更低，罕见词与描述里真实出现的词权重更高。
-- **精确匹配置顶**：查询直接命中插件名时，最多 3 条结果置顶并标「精确匹配」；即使它们不满足当前筛选条件，也不会被藏起来。
-- **按当前 DSH 判断兼容性**：结果行只把确认不兼容的插件标成红色宿主要求（如 `DSH >=0.2.3-alpha.4 <0.2.4`）；未声明、读不到或只在 GitHub 分发的插件标「未知」，照常显示。侧栏可按「全部 / 兼容」筛选。
-- **AI 精排，默认关闭**：打开工具栏的「AI 精排」后，你在 DSH 里配置好的默认模型会复核本轮结果，最合适的插件置顶并挂「AI」徽标；不开就永远不调用模型。
-- **筛选、排序、安装一站完成**：类别 / 更新时间 / Star / 兼容性组合筛选，每个选项实时显示命中数；相关度 / 下载量随时切换；结果行直接安装，已安装的自动标记。
+- **Describe the outcome, not the plugin name**: write a sentence in Chinese or English, such as "summarize a long chat into key points" or "let me drag sidebar icons into my own order".
+- **Bilingual matching, both ways**: a built-in Chinese-English concept dictionary lets a Chinese description find English plugins and an English description find Chinese ones. Generic words count less; rare words and words that actually appear in a description count more.
+- **Exact name matches stay on top**: when the query hits a plugin name, up to 3 matches are pinned with an "Exact match" badge, and they are not hidden by the current filters.
+- **Compatibility checked against your DSH**: result rows only flag confirmed-incompatible plugins in red with the host range they require (for example `DSH >=0.2.3-alpha.4 <0.2.4`). Plugins with no declared range, unreadable metadata, or GitHub-only distribution are marked "Unknown" and stay visible. The sidebar can filter by All / Compatible.
+- **Optional AI rerank, off by default**: turn on "AI rerank" in the toolbar and the default model you configured in DSH reviews this round of results. The best fit is moved to the top with an "AI" badge; with the switch off, no model is ever called.
+- **Filter, sort, and install in one place**: combine category, update time, stars, and compatibility filters, each showing its live match count; switch between relevance and downloads at any time; install from the result row, with already-installed plugins marked automatically.
 
-## 2. 效果预览
+## 2. Preview
 
-![搜索结果：AI 精排与兼容性标注](docs/screenshots/search-ai-ranking.png)
+![Search results: AI rerank and compatibility badges](docs/screenshots/search-ai-ranking.png)
 
-| 区域 | 你能看到什么、能做什么 |
+| Area | What you see and what you can do |
 | --- | --- |
-| 顶部搜索栏 | 用一句话描述需求；`回车` 搜索、`Shift+回车` 换行；右侧是「AI 精排」开关与「相关度 / 下载量」排序。 |
-| 左侧筛选栏 | 按类别、更新时间、Star 数和兼容性收窄结果，每个选项旁边显示当前条件下能匹配到多少条；双击类别可按下载量浏览该类别全部插件。 |
-| 结果行 | 每条显示插件名、简介、作者、分类、Star 数、下载量、命中关键词，以及「精确匹配」「AI」或红色的不兼容徽标；右侧按钮直接安装或显示「已安装」。 |
-| 展开一行 | 查看安装命令、GitHub / npm 链接和插件截图画廊。 |
+| Search bar | Describe what you need in one sentence. `Enter` searches, `Shift+Enter` adds a new line. On the right are the "AI rerank" switch and the Relevance / Downloads sort. |
+| Filter sidebar | Narrow results by category, update time, stars, and compatibility. Every option shows how many matches it would return under the current conditions. Double-click a category to browse all plugins in it by downloads. |
+| Result row | Shows the plugin name, summary, author, category, stars, downloads, matched keywords, plus "Exact match", "AI", or a red incompatible badge. The button on the right installs the plugin or shows "Installed". |
+| Expanded row | Shows the install command, GitHub / npm links, and a screenshot gallery for the plugin. |
 
-![空状态与兼容性筛选](docs/screenshots/filters-compat.png)
+![Empty state and compatibility filter](docs/screenshots/filters-compat.png)
 
-## 3. 快速开始
+## 3. Quick start
 
-### 3.1 前置条件
+### 3.1 Prerequisites
 
-| 项目 | 要求 |
+| Requirement | Details |
 | --- | --- |
 | DSH | `>=0.2.1-rc.5 <0.4.0-0` |
-| Node.js | `>=22`（随 DSH 宿主提供） |
-| 网络 | 首次搜索需要能访问 `awesome-dsh-plugin.com` 下载插件目录（约 14 MB）；之后用本地缓存，断网也能搜索。 |
-| 模型（可选） | 只有想用「AI 精排」时才需要：先在 DSH 里配置好可用的默认模型。 |
+| Node.js | `>=22` (provided by the DSH host) |
+| Network | The first search downloads the plugin catalog from `awesome-dsh-plugin.com` (about 14 MB). After that, a local cache is used and search works offline. |
+| Model (optional) | Only needed for "AI rerank": configure a working default model in DSH first. |
 
-### 3.2 安装
+### 3.2 Install
 
 ```bash
 dsh plugin --profile desktop add dsh-market-dog
 ```
 
-把 `desktop` 换成你正在使用的 profile（桌面版常用 `desktop`，`dsh web` 常用 `web`）。安装或升级后刷新 DSH 页面（桌面版可重开窗口），左侧边栏就会出现 **Market Dog**。
+Replace `desktop` with the profile you use (the desktop app usually uses `desktop`; `dsh web` usually uses `web`). After installing or upgrading, reload the DSH page (or reopen the desktop window) and **Market Dog** appears in the left sidebar.
 
-从本地源码安装（开发用）：
+Install from a local checkout (for development):
 
 ```bash
-dsh plugin --profile desktop add link:<仓库目录>
+dsh plugin --profile desktop add link:<path-to-repo>
 ```
 
-### 3.3 首次使用
+### 3.3 First use
 
-1. 点左侧边栏的 **Market Dog**。
-2. 在顶部输入框描述你想找的插件，按 `回车` 开始搜索。
-3. 用左侧筛选、右上角「相关度 / 下载量」或「AI 精排」调整结果；看中后点行内「安装」。
-4. 描述、排序和筛选会自动保存在本机，下次打开还在。
+1. Click **Market Dog** in the left sidebar.
+2. Describe the plugin you want in the search box at the top and press `Enter`.
+3. Refine with the sidebar filters, Relevance / Downloads at the top right, or "AI rerank"; click "Install" on a result you like.
+4. Your description, sort, and filters are saved locally and restored the next time you open the panel.
 
-不需要任何 API Key；只有一个可选的「AI 精排」开关默认关闭。
+No API key is required. The only optional switch, "AI rerank", is off by default.
 
-### 3.4 在新环境还原
+### 3.4 Restoring in a new environment
 
-插件没有账号，也不把配置保存在云端。在新环境重新执行 3.2 安装即可；插件目录会重新下载，界面偏好需要重新选择一次。
+The plugin has no account and stores no settings in the cloud. Just run the install command from 3.2 again in the new environment; the catalog is downloaded fresh and your UI preferences need to be chosen once more.
 
-### 3.5 验证
+### 3.5 Verify
 
-打开面板后应该能看到左侧分类与顶部搜索栏，输入「把很长的聊天记录总结成要点」能返回带简介的结果。如果列表为空或不是最新，点右上角的刷新按钮；第一次下载目录可能要等几秒到十几秒。
+Open the panel and you should see the filter sidebar and the search bar. Searching for "summarize a long chat into key points" should return results with summaries. If the list is empty or stale, click the refresh button at the top right; the first catalog download can take a few seconds to a dozen seconds.
 
-## 4. 设计取舍
+## 4. Design choices
 
-- **搜索在本机完成**：搜索、排序、筛选都在你本机的 DSH 服务里处理，不上传第三方，默认不调用任何大模型。
-- **只有 AI 精排会发请求**：它默认关闭；打开后，你输入的这句话和本轮候选（最多 20 条插件名、简介与数据）才会发给你自己在 DSH 里配置的模型，用完即止。模型不可用时立即回退到本地排序，不会卡住列表。
-- **兼容性宁可不判，也不乱判**：判定规则与 DSH 安装插件时的宿主要求一致。只标记确认不兼容的插件；证据不足或读不到信息的插件标「未知」并继续显示，不偷偷隐藏。
-- **精确匹配不被筛选藏起来**：你点名要找某个插件时，它不会被类别、更新时间或 Star 筛掉。
-- **目录是公开数据，本地缓存**：目录来自 [awesome-dsh-plugin](https://awesome-dsh-plugin.com/plugins.json)，首次搜索下载并缓存；后台刷新不阻塞当前列表，断网时用上次的缓存继续搜索。
-- **不留隐患的安装**：已经装好的插件会显示「已安装」并禁用按钮，不会重复安装；安装失败的宿主日志会被压成一行提示，不把整屏日志塞进列表。
+- **Search runs on your machine**: search, sorting, and filtering are handled by the local DSH service. Nothing is uploaded to a third party, and no model is called by default.
+- **Only AI rerank makes a request**: it is off by default. When you turn it on, your query and the candidates for this round (at most 20 plugin names, summaries, and stats) are sent to the model you configured in DSH, just for that review. If the model is unavailable, the list immediately falls back to the local order instead of getting stuck.
+- **Compatibility prefers "unknown" over a wrong verdict**: the rules match the host requirements DSH uses when installing a plugin. Only confirmed-incompatible plugins are flagged; plugins without enough evidence or readable metadata are marked "Unknown" and stay visible instead of being hidden silently.
+- **Exact matches are not hidden by filters**: when you name a specific plugin, category, update time, or star filters will not filter it out.
+- **The catalog is public data with a local cache**: it comes from [awesome-dsh-plugin](https://awesome-dsh-plugin.com/plugins.json), downloaded on the first search and cached locally. Background refresh never blocks the current list, and offline search uses the last cached copy.
+- **Installing without surprises**: already-installed plugins show "Installed" with a disabled button and are never installed twice. Host logs from a failed install are folded into a one-line message instead of flooding the result row.
 
-## 5. 卸载与回滚
+## 5. Uninstall and rollback
 
-卸载：
+Uninstall:
 
 ```bash
 dsh plugin --profile desktop remove dsh-market-dog
 ```
 
-卸载后刷新 DSH 页面，侧边栏入口会消失。
+Reload the DSH page after uninstalling and the sidebar entry disappears.
 
-- **本地缓存**：`~/.dsh/market-dog/`（Windows 为 `%USERPROFILE%\.dsh\market-dog\`）里的 `catalog.json`、`compat.json` 只是缓存，可一并删除；下次安装会重新下载。
-- **界面偏好**：描述、排序、筛选、AI 开关等保存在 DSH 网页的浏览器本地存储（`market-dog:*`）中，卸载插件不会清除；需要时清空 DSH 站点的本地数据即可。
-- **远端数据**：插件不保存任何远端数据，也没有备份或账号需要清理。
+- **Local cache**: `catalog.json` and `compat.json` under `~/.dsh/market-dog/` (on Windows, `%USERPROFILE%\.dsh\market-dog\`) are only caches and can be deleted; they will be downloaded again on the next install.
+- **UI preferences**: the description, sort, filters, and AI switch are kept in the browser local storage of the DSH web UI (`market-dog:*`). Uninstalling the plugin does not clear them; clear the site data of DSH if you want them gone.
+- **Remote data**: the plugin stores nothing remotely, and there are no backups or accounts to clean up.
 
-**回滚**：重新安装任一已发布版本并刷新页面，例如：
+**Rollback**: reinstall any published version and reload the page, for example:
 
 ```bash
 dsh plugin --profile desktop add dsh-market-dog@0.7.0
 ```
 
-## 6. 常见问题
+## 6. FAQ
 
-**为什么中文描述能搜到英文插件？**
+**Why does a Chinese description find English plugins?**
 
-内置了中英双语的词义词典，先把你的描述翻译成市场里的说法，再做匹配；所以「把很长的聊天记录总结成要点」也能找到 summarize 类插件。
+A built-in Chinese-English concept dictionary first turns your description into the wording used by the market, then matches. That is why "summarize a long chat into key points" can find summarize-style plugins.
 
-**「兼容性」里的「未知」是什么意思？**
+**What does "Unknown" mean in the Compatibility group?**
 
-插件没有声明宿主要求、npm 上读不到信息，或者只通过 GitHub 分发时，无法确认它是否兼容，就标为「未知」。这类插件不会被隐藏；只有确认不兼容的才会在「兼容」筛选下收起，并显示红色的宿主要求区间。
+When a plugin does not declare a host range, its metadata cannot be read from npm, or it is distributed only through GitHub, compatibility cannot be confirmed, so it is marked "Unknown". Such plugins are never hidden. Only confirmed-incompatible ones are folded away under Compatible, with the required host range shown in red.
 
-**打开「AI 精排」后为什么结果出来慢一点？**
+**Why do results take a little longer with "AI rerank" on?**
 
-相关度页会等模型复核完再一次性展示最终顺序；模型失败或没配置时会立刻按本地顺序展示。切到「下载量」不等待模型。该开关默认关闭，且只会把当前这句话与最多 20 条候选发给你自己的模型。
+The Relevance view waits for the model review and then shows the final order in one go. If the model fails or is not configured, the local order is shown immediately. The Downloads view never waits for the model. The switch is off by default, and only your current query plus at most 20 candidates are sent to your own model.
 
-**搜不到想要的插件，或者结果和昨天不一样？**
+**A plugin I want is missing, or results differ from yesterday.**
 
-目录来自公开市场并会变化。点右上角刷新拉取最新目录；断网时用上次的缓存。如果仍然搜不到，换一种说法，或直接用插件名里的一两个词。
+The catalog comes from the public market and changes over time. Click refresh at the top right to fetch the latest catalog; offline, the last cached copy is used. If a plugin is still missing, try rephrasing or use one or two words from its name.
 
-**点了「安装」没反应或提示已安装？**
+**I clicked "Install" and nothing happened, or it says installed.**
 
-已经装好的插件按钮会禁用，不会再次安装。如果刚在别处装过但界面还显示「安装」，刷新页面后再看。安装失败时会显示一行错误摘要，把鼠标停在上面可以看到折叠后的宿主日志。
+Plugins that are already installed have a disabled button and are not installed again. If you installed one elsewhere and the UI still shows "Install", reload the page. A failed install shows a one-line error summary; hover over it to read the folded host log.
 
-**插件会不会上传我的搜索内容？**
+**Does the plugin upload what I search for?**
 
-默认不会。搜索、排序、筛选都在本机服务完成；只有你主动打开「AI 精排」时，当前描述与候选摘要才会发给你在 DSH 里配置的模型。
+Not by default. Search, sorting, and filtering all run in the local service. Only when you turn on "AI rerank" are the current description and candidate summaries sent to the model configured in DSH.
 
 ## 7. License
 

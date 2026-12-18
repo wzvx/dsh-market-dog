@@ -30,7 +30,7 @@
 
 1. **并行起步**：发版请求一到先问版本号（用户阅读时间与机器时间重叠），同时后台跑 `node "C:/Users/Administrator/.dsh/skills/dsh-plugin-publish/_gate_run.mjs" . publish_gate '{"dir":"."}'`。唯一预期 error 是 `version-taken`；`pack-oversize` / `tool-none-registered` / `client-double-load` / `unscoped-name` 是已知误报，`git-uncommitted`/`git-tag-elsewhere` 会随发布提交消失。
 2. **bump 三处**：`package.json` / `index.js` `const VERSION` / CHANGELOG 顶部段（Unreleased→版本号）→ `npm test` 全绿。
-3. **提交打 tag（禁止 `git add -A`）**：只按白名单显式暂存，例如 `git add -- .gitignore package.json index.js client.js lib locale test cordis.patch.yml README.md README.en.md CHANGELOG.md LICENSE screenshots.json icon.svg logo.png docs/DEVELOPMENT.md docs/icon.svg docs/screenshots`；再按下方「提交路径校验」跑一遍，然后 `git commit -m "Release v<version>" && git tag v<version>`，必核 `git show v<version>:package.json` 含新版本字段（0.5.1 事故）→ `git push origin main v<version>`。
+3. **提交打 tag（禁止 `git add -A`）**：只按白名单显式暂存，例如 `git add -- .gitignore package.json index.js client.js lib locale test cordis.patch.yml README.md README.zh-CN.md CHANGELOG.md LICENSE screenshots.json icon.svg logo.png docs/DEVELOPMENT.md docs/icon.svg docs/screenshots`；再按下方「提交路径校验」跑一遍，然后 `git commit -m "Release v<version>" && git tag v<version>`，必核 `git show v<version>:package.json` 含新版本字段（0.5.1 事故）→ `git push origin main v<version>`。
 4. **npm publish 退出 0 即发布成功**；registry 可见性轮询（35–252s）**挪到文档编辑之后**，与收尾提交重叠，最后一次性核 `npm view <name>@<version> dist.shasum`。
 5. **编辑纪律**：DEVELOPMENT.md 这类大文件只用唯一短锚点、一文件一次 edit、改完读回核对（0.5.3 发布时连错 5 次的教训）。凭据就绪时也可直接 `publish_gate_ship`（可传 `skipPack`/`skipTools`/`skipClient` 省重复构建）。
 
@@ -38,19 +38,20 @@
 ### 提交路径校验（硬规则，禁止 `git add -A`）
 
 - **禁止 `git add -A`、`git add --all`、`git add .` 及任何等价写法**；只允许显式列出路径暂存。工作区根就是仓库根，`-A` 会把设计系统产物、`.local/` 状态、本地脚本等一切未忽略文件一并带进提交。
-- **只允许提交白名单路径**：`.gitignore`、`package.json`、`index.js`、`client.js`、`CHANGELOG.md`、`LICENSE`、`README.md`、`README.en.md`、`screenshots.json`、`cordis.patch.yml`、`icon.svg`、`logo.png`、`lib/`、`locale/`、`test/`、`docs/DEVELOPMENT.md`、`docs/icon.svg`、`docs/screenshots/`。白名单之外先问清楚用途，不要顺手提交。
+- **只允许提交白名单路径**：`.gitignore`、`package.json`、`index.js`、`client.js`、`CHANGELOG.md`、`LICENSE`、`README.md`、`README.zh-CN.md`、`screenshots.json`、`cordis.patch.yml`、`icon.svg`、`logo.png`、`lib/`、`locale/`、`test/`、`docs/DEVELOPMENT.md`、`docs/icon.svg`、`docs/screenshots/`。白名单之外先问清楚用途，不要顺手提交。
 - **永不提交**（已进 `.gitignore`）：`.local/`、`design-system/`、`docs/superpowers/`、`undefined/`、`_gate_run.mjs`、`node_modules/`、`*.tgz`。仓库根的 `_gate_run.mjs` 只是本机便利入口，不入库；门禁统一走上面的全局路径。
 - **提交前对暂存区跑路径校验**（PowerShell，从仓库根执行；删除被历史误跟踪的文件允许，新增或修改一律拦截）：
 
 ```powershell
-$allowed = '^(\.gitignore|package\.json|index\.js|client\.js|CHANGELOG\.md|LICENSE|README(\.en)?\.md|screenshots\.json|cordis\.patch\.yml|icon\.svg|logo\.png|(lib|locale|test|docs/screenshots)/.+|docs/DEVELOPMENT\.md|docs/icon\.svg)$'
+$allowed = '^(\.gitignore|package\.json|index\.js|client\.js|CHANGELOG\.md|LICENSE|README(\.zh-CN)?\.md|screenshots\.json|cordis\.patch\.yml|icon\.svg|logo\.png|(lib|locale|test|docs/screenshots)/.+|docs/DEVELOPMENT\.md|docs/icon\.svg)$'
 $deny = '^(\.local/|design-system/|docs/superpowers/|undefined/|_gate_run\.mjs$)'
 $staged = @(git diff --cached --name-status --no-renames)
 if ($staged.Count -eq 0) { throw '暂存区为空' }
 $bad = @()
 foreach ($row in $staged) {
   $status, $path = $row -split "`t", 2
-  if ($path -match $deny) { if ($status -ne 'D') { $bad += "$status`t$path" }; continue }
+  if ($status -eq 'D') { continue }  # 删除放行（含清理历史误跟踪文件）
+  if ($path -match $deny) { $bad += "$status`t$path"; continue }
   if ($path -notmatch $allowed) { $bad += "$status`t$path" }
 }
 if ($bad.Count -gt 0) { $bad; throw '暂存区有白名单外的路径，禁止提交' }
