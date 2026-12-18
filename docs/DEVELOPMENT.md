@@ -24,15 +24,40 @@
 | 本地安装 | profile `desktop`，以 `link:C:/Users/Administrator/Documents/dsh-plugins-filter` 依赖安装；`plugin_manager install_bundle` 返回 `application: applied`；link 安装，bundle 版本始终 = 本目录代码版本（当前 0.5.2） |
 | 运行时状态 | 重装后需要**刷新页面**（URL 以运行时提示 / `dsh web` 输出为准，每次重启端口会变）才会加载新的客户端 bundle；刷新后用第 3 节的 Slots inspect 确认 `sidebar.panellist` 有 `{"id":"market-dog","order":22,"active":true}`、`main` 有 key `market-dog` |
 | 测试 | **0.5.0 起仓库内有测试**：`npm test` = `node --test`，`test/` 五个文件 36 用例（search 8 / catalog 7 / recall 7 虚词剔除+热门填充 / refine 12 prompt 契约+解析容错+降级 / index 2 readJson 上限+错误 envelope）。历史外部验证脚本在 `/tmp/ms-test/` 下的 `searchtest.mjs`（筛选/分面）、`qualitybench.mjs`（搜索质量双向回归，改 lib/search.js 必跑）、`hosttest.mjs`（Host 路由 + 错误码 + **安装接口**：200/spec 推导、未知插件 404、缺 name 400、无 pluginManager 501；**已安装接口**：只返回 `installed: true` 的 bundle 名、无 pluginManager 501）、`cachetest.mjs`（目录下载失败/磁盘缓存/离线 stale/304 校验，12 项断言）、`refreshjobtest.mjs`（后台刷新：`meta refresh:true` 秒回 + `refresh-status` running→idle、并发搜索单飞合并、离开界面后任务自行完成、源 500 时 stale 兜底，14 断言）、`registertest.mjs`（client 模块槽位注册契约：侧栏 `name/id`、主面板 `name/key`）、`applyrender.mjs`（真 `apply()` + 真 localeSource + React 桩渲染，防黑屏回归）、`browserowsetest.mjs`（浏览模式：`browse:true` 空查询返回全类别条目、按下载量全量排序、`totalMatched`=全目录、类别筛选成员校验、facets 不被自身筛选收窄、非法空查询仍 400）、`render.mjs`（真 client.js → 静态 HTML，供截图；含 `results-install` 安装状态、`results-installed` 已安装行与 `results-preview` 全屏预览镜头），加上 `node --check`。无 e2e |
-| 发布门禁 | publish-gate 0.50.0 引擎直调（未注入会话）0.5.2 全绿：0 error / 4 warn（pack-oversize、client/tools probe 超时、unscoped-name，均已知）；测试 36/36；tarball 26 文件 shasum `6418cd04…` 与 registry 一致（publish-served）；GitHub 已 public；市场条目 PR 已提：[awesome-dsh-plugin#15753](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/15753)（`data/plugins/Zhang-Eli__dsh-market-dog.yml`，category market，双语描述；`screenshots.json` 已推仓库根，市场构建探针自动读取）。**门禁 CLI**：`node _gate_run.mjs . publish_gate '{"dir":"."}'`（假 ctx 已内置，支持全部 publish_gate_* 工具，引擎路径可用 `GATE_ENGINE` 覆盖） |
+| 发布门禁 | publish-gate 0.50.0 引擎直调（未注入会话）0.5.2 全绿：0 error / 4 warn（pack-oversize、client/tools probe 超时、unscoped-name，均已知）；测试 36/36；tarball 26 文件 shasum `6418cd04…` 与 registry 一致（publish-served）；GitHub 已 public；市场条目 PR 已提：[awesome-dsh-plugin#15753](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/15753)（`data/plugins/Zhang-Eli__dsh-market-dog.yml`，category market，双语描述；`screenshots.json` 已推仓库根，市场构建探针自动读取）。**门禁 CLI**：`node "C:/Users/Administrator/.dsh/skills/dsh-plugin-publish/_gate_run.mjs" . publish_gate '{"dir":"."}'`（假 ctx 已内置，支持全部 publish_gate_* 工具，引擎路径可用 `GATE_ENGINE` 覆盖） |
 
 ## 0a. 5 分钟发布手册（0.5.3 起固化，按序执行）
 
-1. **并行起步**：发版请求一到先问版本号（用户阅读时间与机器时间重叠），同时后台跑 `node _gate_run.mjs . publish_gate '{"dir":"."}'`。唯一预期 error 是 `version-taken`；`pack-oversize` / `tool-none-registered` / `client-double-load` / `unscoped-name` 是已知误报，`git-uncommitted`/`git-tag-elsewhere` 会随发布提交消失。
+1. **并行起步**：发版请求一到先问版本号（用户阅读时间与机器时间重叠），同时后台跑 `node "C:/Users/Administrator/.dsh/skills/dsh-plugin-publish/_gate_run.mjs" . publish_gate '{"dir":"."}'`。唯一预期 error 是 `version-taken`；`pack-oversize` / `tool-none-registered` / `client-double-load` / `unscoped-name` 是已知误报，`git-uncommitted`/`git-tag-elsewhere` 会随发布提交消失。
 2. **bump 三处**：`package.json` / `index.js` `const VERSION` / CHANGELOG 顶部段（Unreleased→版本号）→ `npm test` 全绿。
-3. **提交打 tag**：`git add -A && git commit && git tag v<version>`，必核 `git show v<version>:package.json` 含新版本字段（0.5.1 事故）→ `git push origin main v<version>`。
+3. **提交打 tag（禁止 `git add -A`）**：只按白名单显式暂存，例如 `git add -- .gitignore package.json index.js client.js lib locale test cordis.patch.yml README.md README.en.md CHANGELOG.md LICENSE screenshots.json icon.svg logo.png docs/DEVELOPMENT.md docs/icon.svg docs/screenshots`；再按下方「提交路径校验」跑一遍，然后 `git commit -m "Release v<version>" && git tag v<version>`，必核 `git show v<version>:package.json` 含新版本字段（0.5.1 事故）→ `git push origin main v<version>`。
 4. **npm publish 退出 0 即发布成功**；registry 可见性轮询（35–252s）**挪到文档编辑之后**，与收尾提交重叠，最后一次性核 `npm view <name>@<version> dist.shasum`。
 5. **编辑纪律**：DEVELOPMENT.md 这类大文件只用唯一短锚点、一文件一次 edit、改完读回核对（0.5.3 发布时连错 5 次的教训）。凭据就绪时也可直接 `publish_gate_ship`（可传 `skipPack`/`skipTools`/`skipClient` 省重复构建）。
+
+
+### 提交路径校验（硬规则，禁止 `git add -A`）
+
+- **禁止 `git add -A`、`git add --all`、`git add .` 及任何等价写法**；只允许显式列出路径暂存。工作区根就是仓库根，`-A` 会把设计系统产物、`.local/` 状态、本地脚本等一切未忽略文件一并带进提交。
+- **只允许提交白名单路径**：`.gitignore`、`package.json`、`index.js`、`client.js`、`CHANGELOG.md`、`LICENSE`、`README.md`、`README.en.md`、`screenshots.json`、`cordis.patch.yml`、`icon.svg`、`logo.png`、`lib/`、`locale/`、`test/`、`docs/DEVELOPMENT.md`、`docs/icon.svg`、`docs/screenshots/`。白名单之外先问清楚用途，不要顺手提交。
+- **永不提交**（已进 `.gitignore`）：`.local/`、`design-system/`、`docs/superpowers/`、`undefined/`、`_gate_run.mjs`、`node_modules/`、`*.tgz`。仓库根的 `_gate_run.mjs` 只是本机便利入口，不入库；门禁统一走上面的全局路径。
+- **提交前对暂存区跑路径校验**（PowerShell，从仓库根执行；删除被历史误跟踪的文件允许，新增或修改一律拦截）：
+
+```powershell
+$allowed = '^(\.gitignore|package\.json|index\.js|client\.js|CHANGELOG\.md|LICENSE|README(\.en)?\.md|screenshots\.json|cordis\.patch\.yml|icon\.svg|logo\.png|(lib|locale|test|docs/screenshots)/.+|docs/DEVELOPMENT\.md|docs/icon\.svg)$'
+$deny = '^(\.local/|design-system/|docs/superpowers/|undefined/|_gate_run\.mjs$)'
+$staged = @(git diff --cached --name-status --no-renames)
+if ($staged.Count -eq 0) { throw '暂存区为空' }
+$bad = @()
+foreach ($row in $staged) {
+  $status, $path = $row -split "`t", 2
+  if ($path -match $deny) { if ($status -ne 'D') { $bad += "$status`t$path" }; continue }
+  if ($path -notmatch $allowed) { $bad += "$status`t$path" }
+}
+if ($bad.Count -gt 0) { $bad; throw '暂存区有白名单外的路径，禁止提交' }
+Write-Output "路径校验通过：$($staged.Count) 个暂存变更"
+```
+
+- 校验通过后才 `git commit`；推送前再确认没有白名单外文件仍被跟踪：`git ls-files | Select-String '^(\.local/|design-system/|docs/superpowers/|undefined/|_gate_run\.mjs$)'` 应无输出。
 
 ## 2. 架构地图
 

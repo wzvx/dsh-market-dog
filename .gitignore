@@ -1,6 +1,13 @@
+# 依赖与打包产物
 node_modules/
 *.tgz
 .DS_Store
-# 本地门禁引擎副本与宿主本地状态（device-id 等），不入公开仓库
-undefined/
+
+# 本地运行状态与门禁引擎副本（device-id 等），不入公开仓库
 .local/
+undefined/
+
+# 开发过程中的中间产物（设计系统、计划文档、本机门禁脚本），不入公开仓库
+design-system/
+docs/superpowers/
+_gate_run.mjs
