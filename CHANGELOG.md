@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2
+
+- 仓库清理：不再跟踪 `.local/`、`design-system/`、`docs/superpowers/`、`_gate_run.mjs` 等开发过程产物，改为 `.gitignore` 排除；补齐发布白名单与提交路径校验规则，禁止 `git add -A`。
+- README 更新为中英双语：默认英文版 `README.md`，中文版 `README.zh-CN.md`；移除 banner 头图，按用户向 7 章结构重写并更新功能说明，补充 npm / DSH / Node / License 徽章。
+- 版本号同步：`index.js` 的 `VERSION` 从 0.6.0 对齐到 0.7.2（用于 User-Agent），与 `package.json` 一致。
+- 运行逻辑无变化，`npm test` 103 项通过。
+
 ## 0.7.1
 
 - 修「已安装」再点一次会糊出整段 pnpm 日志：结果行显示「已安装」时（状态来自宿主 `listBundles()`，本会话安装表里没有它），旧逻辑会再发一次 `install` 请求；宿主对重复安装的回应是把整段 pnpm 日志塞进 `error.diagnostic`，面板把原文贴进结果行——行内挤出一屏日志、按钮变「重试」，就是截图里的样子。现在客户端把已安装按钮置为禁用（保留黄铜胶囊、光标不再显示可点）并在安装入口按 `installed` 集合拦一道；服务端 `runInstall()` 命中已装包（bundle 名或 npm 名）直接回 `application: 'noop'`，不再调用 `installBundle()`，不信任客户端的第二道闸。
